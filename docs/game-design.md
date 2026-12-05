@@ -37,6 +37,17 @@ jour 30 sont rapatriés avec leur part de la ressource rare.
 | Monter la garde | 2 PA | Camp |
 | Ouvrir / fermer la porte | 0 | Camp |
 
+### Règles appliquées par le serveur (migration `20261205160000_actions_journee.sql`)
+Fonctions appelables par le joueur connecté : `action_rejoindre`, `action_deplacer`, `action_fouiller`,
+`action_recolter`, `action_deposer`, `action_prendre`, `action_manger`, `action_boire`, `action_porte`.
+- Carte de -4 à +4 autour du camp (0, 0) ; déplacement d'une case, sans diagonale.
+- Fouille : hors du camp, 3 fois par case, 80 % de chances de trouver un objet tiré du butin de la zone
+  (mine : pierre, fer, eau, vivres ; forêt : bois, vivres, eau, tissu).
+- Gisement en (3, -2) par défaut : 1 ressource rare (forêt : bois de cœur ; mine : minerai rare) pour 2 PA.
+- Sac de 5 objets. Retrait de la réserve limité à 2 objets par jour et par joueur.
+- Manger consomme 1 vivres, boire 1 eau, du sac.
+- Dépôt, retrait et porte : au camp seulement, et inscrits au journal.
+
 ## Rôles (bonus de base, sans niveaux dans le MVP)
 - Éclaireur : déplacement moins cher.
 - Bâtisseur : plus de progression de chantier par PA.
