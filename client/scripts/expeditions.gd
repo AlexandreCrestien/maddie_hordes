@@ -60,15 +60,21 @@ func _add_expedition(e: Dictionary, member: Dictionary) -> void:
 		if not member["alive"]:
 			box.add_child(UI.label("Tu as quitté cette expédition (%s)." % role_text))
 		elif e["status"] == "en_cours":
-			box.add_child(UI.row("Inscrit comme %s" % role_text, "Entrer", _enter.bind(id)))
+			box.add_child(UI.row("Inscrit comme %s" % role_text, "Entrer", _enter.bind(id),
+				UI.asset("roles", member["role"])))
 		else:
 			box.add_child(UI.label("Inscrit comme %s. En attente du départ." % role_text))
 	elif e["status"] == "inscription":
 		var roles := OptionButton.new()
 		roles.custom_minimum_size = Vector2(0, UI.BUTTON_HEIGHT)
 		roles.add_theme_font_size_override("font_size", UI.FONT_SIZE)
+		roles.add_theme_constant_override("icon_max_width", 56)
 		for r: String in ROLES:
-			roles.add_item(ROLE_NAMES[r])
+			var icon := UI.asset("roles", r)
+			if icon != null:
+				roles.add_icon_item(icon, ROLE_NAMES[r])
+			else:
+				roles.add_item(ROLE_NAMES[r])
 		box.add_child(roles)
 		box.add_child(UI.button("Rejoindre", func() -> void: _join(id, ROLES[roles.selected])))
 	_list.add_child(box)

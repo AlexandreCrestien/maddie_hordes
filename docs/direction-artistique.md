@@ -33,10 +33,19 @@ Chaque asset est une fonction Python (formes simples, graine aléatoire fixe) : 
 retoucher avec Claude Code, et régénérer tout le jeu d'un coup. Les fichiers .blend faits à la main
 vont dans `assets-src/` (Git LFS) et sont exportés au même format.
 
+## Contenu généré
+- Tuiles : forêt et mine (3 variantes chacune), camp, gisements.
+- Chantiers : les 9 (pieux, palissade, fosse, herse, mur de pierre, tour de guet, établi, cuisine, puits).
+- Icônes : bois, bois de cœur, pierre, fer, minerai rare, eau, vivres, planche, corde, tissu, ration.
+- Rôles : éclaireur (capuche et arc), bâtisseur (casque et marteau), artisan (tablier et outils),
+  garde (lance et bouclier), intendant (marmite).
+- Créatures : forêt (loup sinistre, araignée géante, sylvain corrompu), mine (gobelin, kobold, troll des cavernes).
+
 ## Intégration dans le jeu
-L'écran du camp affiche les tuiles sur la carte (variante stable par case), les icônes des ressources
-et des bâtiments. Entre 20 h et 6 h (heure du téléphone), la carte est teintée de nuit.
+L'écran du camp affiche les créatures de la zone, les tuiles sur la carte (variante stable par case),
+les icônes des ressources et des bâtiments, et le portrait du rôle de chaque membre. Le choix du rôle
+à l'inscription montre aussi les portraits. Entre 20 h et 6 h (heure du téléphone), la carte est teintée de nuit.
 
 ## À faire
-- Icônes manquantes : planche, corde, tissu, ration.
-- Créatures, chantiers restants (pieux, fosse, herse, mur, établi, cuisine), personnages des 5 rôles.
+- Créatures des zones à venir (marais, nécropole, terres brûlées).
+- Animations simples (créatures qui avancent la nuit, feu qui vacille).

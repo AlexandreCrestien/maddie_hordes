@@ -12,6 +12,12 @@ const ROLE_NAMES := {
 const ZONE_NAMES := {"foret": "Forêt ancienne", "mine": "Mine abandonnée"}
 ## Couleur de la carte la nuit (de 20 h à 6 h, heure du téléphone).
 const NIGHT_TINT := Color(0.55, 0.6, 0.95)
+## Créatures de chaque zone (affichage seulement).
+const ZONE_CREATURES := {
+	"foret": [["loup_sinistre", "Loup sinistre"], ["araignee_geante", "Araignée géante"],
+		["sylvain_corrompu", "Sylvain corrompu"]],
+	"mine": [["gobelin", "Gobelin"], ["kobold", "Kobold"], ["troll_des_cavernes", "Troll des cavernes"]],
+}
 const DEATH_CAUSES := {"soif": "de soif", "dehors": "dehors, la nuit", "attaque": "pendant l'attaque"}
 
 var _exp: Dictionary = {}
@@ -35,6 +41,7 @@ var _stock_box: VBoxContainer
 var _build_box: VBoxContainer
 var _craft_box: VBoxContainer
 var _members_box: VBoxContainer
+var _threat_box: HBoxContainer
 var _journal_box: VBoxContainer
 var _busy := false
 
@@ -46,6 +53,11 @@ func _ready() -> void:
 	_message = UI.label("")
 	_message.add_theme_color_override("font_color", Color(1, 0.85, 0.6))
 	col.add_child(_message)
+
+	col.add_child(UI.section("Menace de la zone"))
+	_threat_box = HBoxContainer.new()
+	_threat_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_child(_threat_box)
 
 	col.add_child(UI.section("Carte"))
 	col.add_child(UI.label("Touche une case voisine pour t'y déplacer. ● : toi.", 20))
@@ -148,6 +160,7 @@ func _render() -> void:
 			" · De garde cette nuit" if _me["on_guard"] else ""])
 	_header.text = "\n".join(lines)
 
+	_render_threat()
 	_render_map()
 	_render_actions()
 	_render_bag()
@@ -156,6 +169,23 @@ func _render() -> void:
 	_render_crafts()
 	_render_members()
 	_render_journal()
+
+
+func _render_threat() -> void:
+	UI.clear(_threat_box)
+	for c: Array in ZONE_CREATURES.get(_exp["zone"], []):
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var pic := TextureRect.new()
+		pic.texture = UI.asset("creatures", c[0])
+		pic.custom_minimum_size = Vector2(150, 150)
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		v.add_child(pic)
+		var l := UI.label(c[1], 20)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(l)
+		_threat_box.add_child(v)
 
 
 func _render_map() -> void:
@@ -297,8 +327,12 @@ func _render_members() -> void:
 	for m: Dictionary in _members:
 		var state := "vivant" if m["alive"] else "sorti (jour %d)" % m["died_on_day"]
 		var guard := " · de garde" if m["alive"] and m["on_guard"] else ""
-		_members_box.add_child(UI.label("%s · %s · %s%s" % [
-			_pseudos.get(m["player_id"], "?"), ROLE_NAMES.get(m["role"], m["role"]), state, guard], 22))
+		var line := UI.row("%s · %s · %s%s" % [
+			_pseudos.get(m["player_id"], "?"), ROLE_NAMES.get(m["role"], m["role"]), state, guard],
+			"", Callable(), UI.asset("roles", m["role"]))
+		if not m["alive"]:
+			line.modulate = Color(1, 1, 1, 0.45)
+		_members_box.add_child(line)
 
 
 func _render_journal() -> void:

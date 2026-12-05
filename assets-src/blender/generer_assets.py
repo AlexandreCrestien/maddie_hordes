@@ -39,6 +39,22 @@ PALETTE = {
     "feu": "#ff9a3c",
     "pain": "#c8873e",
     "pomme": "#b8402e",
+    "peau": "#d9a47c",
+    "cheveux": "#4a3324",
+    "vert_capuche": "#3f5e34",
+    "bleu_tunique": "#3d5a85",
+    "gris_acier": "#b7bec6",
+    "cuir": "#7a5232",
+    "tablier": "#cbb894",
+    "or": "#d9a93c",
+    "loup": "#5d5a63",
+    "araignee": "#2f2a36",
+    "yeux": "#ffcf4a",
+    "yeux_rouges": "#ff4a3a",
+    "gobelin": "#6f8f3a",
+    "kobold": "#a5553a",
+    "troll": "#7b8a86",
+    "ecorce_morte": "#4a3d33",
 }
 
 
@@ -106,7 +122,7 @@ def mat(name: str) -> bpy.types.Material:
     bsdf = m.node_tree.nodes["Principled BSDF"]
     bsdf.inputs["Base Color"].default_value = hex_to_linear(PALETTE[name])
     bsdf.inputs["Roughness"].default_value = 0.85
-    if name in ("cristal", "feu", "feuillage_magique"):
+    if name in ("cristal", "feu", "feuillage_magique", "yeux", "yeux_rouges"):
         bsdf.inputs["Emission Color" if "Emission Color" in bsdf.inputs else "Emission"].default_value = \
             hex_to_linear(PALETTE[name])
         bsdf.inputs["Emission Strength"].default_value = 1.5
@@ -322,6 +338,263 @@ def icone_minerai_rare(rng):
              rot=(rng.uniform(-0.5, 0.5), rng.uniform(-0.5, 0.5), 0))
 
 
+
+def rotate_all(angle_z: float) -> None:
+    """Tourne tout le modèle autour de l'axe vertical (à appeler avant la caméra)."""
+    for o in bpy.context.scene.objects:
+        if o.type == "MESH":
+            o.location.rotate(__import__("mathutils").Euler((0, 0, angle_z)))
+            o.rotation_euler.z += angle_z
+
+
+def icone_bois_de_coeur(rng):
+    icone_bois(rng)
+    for (x, z) in [(-0.18, 0.15), (0.18, 0.15), (0, 0.45)]:
+        cyl((x, 0, z), 0.08, 0.92, "feuillage_magique", verts=8, rot=(0, math.radians(90), math.radians(20)))
+
+
+# --- Personnages des rôles -------------------------------------------------------------
+
+def sphere(loc, r, material, scale=(1, 1, 1), segments=8, rings=6):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=segments, ring_count=rings, radius=r, location=loc)
+    o = bpy.context.object
+    o.scale = scale
+    return finish(o, material)
+
+
+def humain(tunique, capuche=None, casque=False):
+    """Silhouette commune : jambes, tunique, bras, tête. Hauteur environ 1,6."""
+    for x in (-0.11, 0.11):
+        cyl((x, 0, 0.25), 0.08, 0.5, "cuir", verts=6)
+    cone((0, 0, 0.75), 0.3, 0.2, 0.6, tunique, verts=8)
+    for x in (-0.3, 0.3):
+        cyl((x, 0, 0.8), 0.06, 0.5, tunique, verts=6, rot=(0, math.radians(15 if x > 0 else -15), 0))
+        sphere((x * 1.1, 0, 0.53), 0.07, "peau")
+    sphere((0, 0, 1.25), 0.2, "peau")
+    sphere((0, 0.02, 1.33), 0.205, "cheveux", scale=(1, 1, 0.6))
+    for x in (-0.07, 0.07):
+        sphere((x, -0.18, 1.27), 0.025, "araignee")
+    if capuche:
+        cone((0, 0.03, 1.42), 0.25, 0, 0.45, capuche, verts=8)
+    if casque:
+        sphere((0, 0, 1.36), 0.23, "gris_acier", scale=(1, 1, 0.75))
+        cyl((0, 0, 1.3), 0.25, 0.04, "gris_acier", verts=10)
+
+
+def perso_eclaireur(rng):
+    humain("vert_capuche", capuche="vert_capuche")
+    # Arc dans le dos et carquois
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.45, minor_radius=0.025, location=(0.0, 0.25, 0.9),
+                                     rotation=(0, math.radians(90), 0))
+    finish(bpy.context.object, "bois_clair")
+    cyl((-0.15, 0.25, 0.95), 0.08, 0.45, "cuir", verts=6, rot=(0, math.radians(-20), 0))
+
+
+def perso_batisseur(rng):
+    humain("terre", casque=True)
+    cyl((0.35, -0.05, 0.75), 0.03, 0.6, "bois_clair", verts=6, rot=(math.radians(-30), 0, 0))
+    cube((0.35, -0.2, 1.02), (0.12, 0.06, 0.06), "fer", rot_z=0)
+
+
+def perso_artisan(rng):
+    humain("bleu_tunique")
+    cone((0, -0.12, 0.7), 0.26, 0.2, 0.5, "tablier", verts=8)
+    cube((0.38, -0.05, 0.55), (0.04, 0.2, 0.04), "fer")  # tenaille
+    cube((-0.38, -0.05, 0.6), (0.12, 0.03, 0.08), "bois_clair")  # rabot
+
+
+def perso_garde(rng):
+    humain("toile_rouge", casque=True)
+    cyl((0.36, 0, 0.95), 0.025, 1.7, "bois_clair", verts=6)
+    cone((0.36, 0, 1.9), 0.06, 0, 0.2, "gris_acier", verts=4)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.3, depth=0.06, location=(-0.32, -0.12, 0.8),
+                                        rotation=(math.radians(90), 0, 0))
+    finish(bpy.context.object, "toile_rouge")
+    sphere((-0.32, -0.17, 0.8), 0.07, "or")
+
+
+def perso_intendant(rng):
+    humain("tablier")
+    cyl((-0.36, -0.1, 0.55), 0.17, 0.22, "fer", verts=8)  # marmite
+    cyl((-0.36, -0.1, 0.67), 0.15, 0.02, "pain", verts=8)
+    sphere((0.38, -0.05, 0.6), 0.1, "pomme")
+
+
+# --- Créatures ---------------------------------------------------------------------------
+
+def creature_loup(rng):
+    sphere((0, 0, 0.55), 0.35, "loup", scale=(0.75, 1.6, 0.85))
+    sphere((0, -0.6, 0.72), 0.22, "loup", scale=(0.9, 1.1, 0.9))
+    cone((0, -0.85, 0.68), 0.1, 0.02, 0.3, "loup", verts=5, rot=(math.radians(90), 0, 0))
+    for x in (-0.1, 0.1):
+        cone((x, -0.55, 0.95), 0.07, 0, 0.18, "loup", verts=4)
+        sphere((x, -0.78, 0.78), 0.035, "yeux")
+    for (x, y) in [(-0.15, -0.35), (0.15, -0.35), (-0.15, 0.35), (0.15, 0.35)]:
+        cyl((x, y, 0.22), 0.06, 0.44, "loup", verts=5)
+    cone((0, 0.7, 0.6), 0.1, 0.02, 0.5, "loup", verts=5, rot=(math.radians(-60), 0, 0))
+    rotate_all(math.radians(-55))  # de trois quarts, pour lire la silhouette
+
+
+def creature_araignee(rng):
+    sphere((0, 0.25, 0.45), 0.35, "araignee", scale=(1, 1.2, 0.85))
+    sphere((0, -0.2, 0.4), 0.2, "araignee")
+    for x in (-0.06, 0.06, -0.12, 0.12):
+        sphere((x, -0.38, 0.45 + (0.05 if abs(x) < 0.1 else 0)), 0.035, "yeux_rouges")
+    for side in (-1, 1):
+        for i in range(4):
+            ang = math.radians(-50 + i * 30)
+            dx, dy = math.cos(ang) * side, math.sin(ang)
+            cyl((side * 0.3 + dx * 0.15, dy * 0.25, 0.5), 0.03, 0.5, "araignee", verts=5,
+                rot=(0, math.radians(60 * side), ang * side))
+            cyl((side * 0.55 + dx * 0.25, dy * 0.4, 0.22), 0.025, 0.5, "araignee", verts=5,
+                rot=(0, math.radians(-20 * side), ang * side))
+
+
+def creature_sylvain(rng):
+    cyl((0, 0, 0.6), 0.18, 1.2, "ecorce_morte", verts=6)
+    jitter(bpy.context.object, 0.03, rng)
+    for side in (-1, 1):
+        cyl((side * 0.35, 0, 1.0), 0.06, 0.8, "ecorce_morte", verts=5, rot=(0, math.radians(50 * side), 0))
+        cone((side * 0.65, 0, 1.3), 0.05, 0, 0.3, "ecorce_morte", verts=4, rot=(0, math.radians(30 * side), 0))
+    for _ in range(3):
+        c = cone((rng.uniform(-0.2, 0.2), rng.uniform(-0.1, 0.1), 1.35), 0.3, 0, 0.5, "feuillage_magique", verts=6)
+        jitter(c, 0.05, rng)
+    for x in (-0.07, 0.07):
+        sphere((x, -0.17, 1.05), 0.04, "feuillage_magique")
+
+
+def petit_humanoide(peau, oreilles=True):
+    for x in (-0.09, 0.09):
+        cyl((x, 0, 0.17), 0.06, 0.34, peau, verts=5)
+    cone((0, 0, 0.5), 0.22, 0.16, 0.4, "cuir", verts=6)
+    for x in (-0.22, 0.22):
+        cyl((x, 0, 0.5), 0.045, 0.35, peau, verts=5)
+    sphere((0, 0, 0.85), 0.2, peau, scale=(1.1, 1, 0.95))
+    if oreilles:
+        for side in (-1, 1):
+            cone((side * 0.28, 0, 0.9), 0.07, 0, 0.3, peau, verts=4, rot=(0, math.radians(80 * side), 0))
+    for x in (-0.07, 0.07):
+        sphere((x, -0.17, 0.88), 0.035, "yeux")
+
+
+def creature_gobelin(rng):
+    petit_humanoide("gobelin")
+    cone((0.25, -0.1, 0.42), 0.04, 0, 0.3, "gris_acier", verts=4, rot=(math.radians(-30), 0, 0))
+
+
+def creature_kobold(rng):
+    petit_humanoide("kobold", oreilles=False)
+    cone((0, -0.18, 0.82), 0.09, 0.03, 0.2, "kobold", verts=5, rot=(math.radians(90), 0, 0))
+    cone((0, 0.3, 0.2), 0.08, 0.01, 0.6, "kobold", verts=5, rot=(math.radians(-70), 0, 0))
+    for side in (-1, 1):
+        cone((side * 0.1, 0.05, 1.05), 0.04, 0, 0.18, "os" if False else "tablier", verts=4)
+    cyl((-0.27, -0.05, 0.55), 0.025, 0.6, "bois_clair", verts=5, rot=(0, math.radians(-20), 0))
+    cube((-0.37, -0.05, 0.85), (0.15, 0.03, 0.03), "fer")
+
+
+def creature_troll(rng):
+    for x in (-0.22, 0.22):
+        cyl((x, 0, 0.35), 0.14, 0.7, "troll", verts=6)
+    sphere((0, 0, 1.0), 0.5, "troll", scale=(1.1, 0.8, 0.9))
+    jitter(bpy.context.object, 0.04, rng)
+    sphere((0, -0.25, 1.4), 0.2, "troll")
+    for x in (-0.07, 0.07):
+        sphere((x, -0.42, 1.43), 0.035, "yeux")
+    for side in (-1, 1):
+        cyl((side * 0.6, -0.05, 0.85), 0.11, 0.8, "troll", verts=6, rot=(0, math.radians(15 * side), 0))
+    cone((0.72, -0.2, 0.55), 0.18, 0.06, 0.9, "tronc", verts=6, rot=(math.radians(30), 0, 0))  # massue
+
+
+# --- Chantiers restants -------------------------------------------------------------------
+
+def pieux(rng):
+    for i in range(5):
+        x = -0.6 + i * 0.3
+        cone((x, 0, 0.35), 0.07, 0, 0.9, "bois_clair", verts=5, rot=(math.radians(-35), 0, 0))
+    cyl((0, 0.15, 0.1), 0.05, 1.4, "tronc", verts=6, rot=(0, math.radians(90), 0))
+
+
+def fosse(rng):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.7, depth=0.05, location=(0, 0, 0.01))
+    o = bpy.context.object
+    o.scale = (1.3, 0.6, 1)
+    finish(o, "terre_sombre")
+    for i in range(6):
+        cone((-0.6 + i * 0.24, rng.uniform(-0.1, 0.1), 0.15), 0.04, 0, 0.35, "bois_clair", verts=4)
+    for _ in range(6):
+        ang = rng.uniform(0, math.tau)
+        rock((math.cos(ang) * 0.95, math.sin(ang) * 0.45, 0.05), 0.09, "terre", rng)
+
+
+def herse(rng):
+    for x in (-0.6, 0.6):
+        cube((x, 0, 0.7), (0.15, 0.15, 0.7), "roche")
+    cube((0, 0, 1.4), (0.75, 0.15, 0.12), "roche_sombre")
+    for i in range(5):
+        cyl((-0.36 + i * 0.18, 0, 0.65), 0.025, 1.2, "fer", verts=5)
+    for z in (0.3, 0.7, 1.05):
+        cube((0, 0, z), (0.45, 0.02, 0.025), "fer")
+
+
+def mur_de_pierre(rng):
+    for row in range(4):
+        for i in range(5):
+            x = -0.8 + i * 0.4 + (0.2 if row % 2 else 0)
+            if abs(x) > 0.9:
+                continue
+            c = cube((x, 0, 0.12 + row * 0.24), (0.19, 0.18, 0.11), rng.choice(["roche", "roche_sombre"]))
+            jitter(c, 0.015, rng)
+    for x in (-0.75, -0.25, 0.25, 0.75):
+        cube((x, 0, 1.06), (0.12, 0.18, 0.1), "roche")
+
+
+def etabli(rng):
+    cube((0, 0, 0.55), (0.6, 0.3, 0.05), "bois_clair")
+    for x in (-0.5, 0.5):
+        for y in (-0.22, 0.22):
+            cyl((x, y, 0.27), 0.04, 0.55, "tronc", verts=5)
+    cube((-0.2, 0, 0.65), (0.2, 0.05, 0.04), "bois_clair")
+    cube((0.3, -0.05, 0.63), (0.05, 0.12, 0.03), "fer")
+    cyl((0.3, 0.12, 0.63), 0.025, 0.2, "tronc", verts=5, rot=(math.radians(90), 0, 0))
+
+
+def cuisine(rng):
+    for a in range(8):
+        ang = a / 8 * math.tau
+        rock((0.35 * math.cos(ang), 0.35 * math.sin(ang), 0.06), 0.08, "roche", rng)
+    cone((0, 0, 0.12), 0.15, 0, 0.25, "feu", verts=5)
+    for x in (-0.45, 0.45):
+        cyl((x, 0, 0.45), 0.03, 0.9, "tronc", verts=5)
+    cyl((0, 0, 0.88), 0.025, 1.0, "tronc", verts=5, rot=(0, math.radians(90), 0))
+    cyl((0, 0, 0.48), 0.22, 0.3, "araignee", verts=10)
+
+
+# --- Icônes manquantes --------------------------------------------------------------------
+
+def icone_planche(rng):
+    for i, z in enumerate((0.05, 0.16, 0.27)):
+        cube((0.03 * i, 0, z), (0.6, 0.16, 0.05), "bois_clair", rot_z=0.15 * i)
+
+
+def icone_corde(rng):
+    for i in range(3):
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.32 - i * 0.02, minor_radius=0.05,
+                                         location=(0, 0, 0.05 + i * 0.08))
+        finish(bpy.context.object, "toile")
+
+
+def icone_tissu(rng):
+    for i, c in enumerate(("toile", "toile_rouge")):
+        cube((0.05 * i, 0.05 * i, 0.05 + i * 0.1), (0.4, 0.3, 0.05), c, rot_z=0.2 * i)
+    cyl((0.0, 0.0, 0.3), 0.1, 0.4, "toile", verts=8, rot=(0, math.radians(90), 0.3))
+
+
+def icone_ration(rng):
+    cube((0, 0, 0.12), (0.35, 0.25, 0.12), "tablier")
+    cube((0, 0, 0.12), (0.36, 0.04, 0.125), "cuir")
+    cube((0, 0, 0.12), (0.04, 0.26, 0.125), "cuir")
+
+
 # --- Programme ----------------------------------------------------------------------
 
 ASSETS = [
@@ -346,6 +619,29 @@ ASSETS = [
     ("icones", "eau", icone_eau, 1.2, 45, 0.3),
     ("icones", "vivres", icone_vivres, 1.3, 50, 0.2),
     ("icones", "minerai_rare", icone_minerai_rare, 1.0, 45, 0.3),
+    ("icones", "bois_de_coeur", icone_bois_de_coeur, 1.5, 50, 0.3),
+    ("icones", "planche", icone_planche, 1.4, 55, 0.15),
+    ("icones", "corde", icone_corde, 1.0, 50, 0.15),
+    ("icones", "tissu", icone_tissu, 1.2, 50, 0.2),
+    ("icones", "ration", icone_ration, 1.1, 50, 0.12),
+    ("batiments", "pieux", pieux, 2.0, 55, 0.35),
+    ("batiments", "fosse", fosse, 2.4, 45, 0.1),
+    ("batiments", "herse", herse, 2.0, 70, 0.75),
+    ("batiments", "mur_de_pierre", mur_de_pierre, 2.1, 65, 0.55),
+    ("batiments", "etabli", etabli, 1.7, 55, 0.4),
+    ("batiments", "cuisine", cuisine, 1.6, 55, 0.45),
+    # Personnages et créatures : vue de trois quarts face
+    ("roles", "eclaireur", perso_eclaireur, 2.1, 70, 0.95),
+    ("roles", "batisseur", perso_batisseur, 2.1, 70, 0.95),
+    ("roles", "artisan", perso_artisan, 2.1, 70, 0.9),
+    ("roles", "garde", perso_garde, 2.3, 70, 1.0),
+    ("roles", "intendant", perso_intendant, 2.1, 70, 0.9),
+    ("creatures", "loup_sinistre", creature_loup, 2.1, 60, 0.55),
+    ("creatures", "araignee_geante", creature_araignee, 2.0, 55, 0.4),
+    ("creatures", "sylvain_corrompu", creature_sylvain, 2.2, 70, 0.9),
+    ("creatures", "gobelin", creature_gobelin, 1.5, 70, 0.55),
+    ("creatures", "kobold", creature_kobold, 1.5, 70, 0.55),
+    ("creatures", "troll_des_cavernes", creature_troll, 2.4, 70, 0.95),
 ]
 
 
