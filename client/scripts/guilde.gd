@@ -18,6 +18,7 @@ const ROLE_NAMES := {
 
 var _info: Dictionary = {}
 var _suivi: Array = []
+var _atelier: Array = []
 var _col: VBoxContainer
 var _message: Label
 var _body: VBoxContainer
@@ -56,6 +57,9 @@ func refresh() -> void:
 		var s := await Supabase.call_rpc("guilde_suivi")
 		if s["ok"]:
 			_suivi = s["data"]
+		var a := await Supabase.call_rpc("guilde_atelier")
+		if a["ok"]:
+			_atelier = a["data"]
 	UI.clear(_body)
 	_chat_box = null
 	if _info.get("guilde") == null:
@@ -129,6 +133,7 @@ func _render_guild() -> void:
 	if officer:
 		_render_requests()
 	_render_bank()
+	_render_workshop(officer)
 	_render_journal()
 	_body.add_child(UI.button("Quitter la guilde", _call.bind("guilde_quitter", {})))
 
@@ -305,6 +310,41 @@ func _render_bank() -> void:
 		_body.add_child(UI.row("%s : %d" % [UI.nice(res), bank[res]], "", Callable(), UI.asset("icones", res)))
 
 
+func _render_workshop(officer: bool) -> void:
+	_body.add_child(UI.section("Atelier de guilde"))
+	_body.add_child(UI.label("Les officiers transforment les ressources de la banque en équipement pour un membre "
+		+ "ou en améliorations permanentes pour les expéditions de la guilde.", 20))
+	var pseudos: Array = (_info.get("membres", []) as Array).map(func(m: Dictionary) -> String: return m["pseudo"])
+	for r: Dictionary in _atelier:
+		var parts: PackedStringArray = []
+		var bank: Dictionary = _info.get("banque", {})
+		for k: String in r["ingredients"]:
+			parts.append("%d %s (%d)" % [r["ingredients"][k], UI.nice(k), int(bank.get(k, 0))])
+		var is_item: bool = r["type"] == "objet"
+		var title := "%s%s" % ["✓ " if r["construite"] else "", r["nom"]]
+		var line := UI.row(title, "", Callable(), UI.asset("icones", str(r["code"]).trim_prefix("g_")))
+		var for_whom: OptionButton = null
+		if officer and not r["construite"]:
+			if is_item:
+				for_whom = OptionButton.new()
+				for_whom.add_theme_font_size_override("font_size", 20)
+				for p: String in pseudos:
+					for_whom.add_item(p)
+				line.add_child(for_whom)
+			var b := _small_button("Fabriquer" if is_item else "Construire", func() -> void:
+				var params := {"p_code": r["code"]}
+				if for_whom != null:
+					params["p_pseudo"] = pseudos[for_whom.selected]
+				_call("guilde_fabriquer", params))
+			b.disabled = not (r["debloquee"] and r["possible"])
+			line.add_child(b)
+		if not r["debloquee"]:
+			line.modulate = Color(1, 1, 1, 0.5)
+		_body.add_child(line)
+		var lock := "" if r["debloquee"] else " · QG niveau %d" % r["niveau_qg"]
+		_body.add_child(UI.label("     %s · %s%s" % [r["effet"], ", ".join(parts), lock], 20))
+
+
 func _render_journal() -> void:
 	_body.add_child(UI.section("Journal de guilde"))
 	var journal: Array = _info.get("journal", [])
@@ -342,6 +382,10 @@ func _journal_text(j: Dictionary) -> String:
 			var n := int(d.get("survivants", 0))
 			return "Une expédition rentre au jour %d avec %d survivant%s. Banque : %s" % [
 				d.get("jour", 0), n, "s" if n > 1 else "", ", ".join(parts) if not parts.is_empty() else "rien"]
+		"atelier_objet":
+			return "%s reçoit : %s (atelier de guilde)" % [who, d.get("objet", "")]
+		"atelier_amelioration":
+			return "%s construit l'amélioration : %s" % [who, d.get("amelioration", "")]
 		"qg":
 			return "%s améliore le quartier général au niveau %d" % [who, d.get("niveau", 0)]
 		"succession":

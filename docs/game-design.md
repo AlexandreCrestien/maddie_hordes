@@ -195,3 +195,32 @@ Il garde toute l'expérience gagnée, proportionnelle aux jours survécus. Inact
   plus ration, vivres et eau.
 - **Client** : le menu des ateliers a un onglet par atelier, montre les ingrédients avec leurs icônes, ce qui manque
   et pourquoi une recette est bloquée ; le sac a un bouton Utiliser avec l'effet de l'objet.
+
+## Crafts du camp, repas et ateliers hors expédition
+
+### Améliorations du camp
+| Bâtiment | Coût | Effet |
+|---|---|---|
+| Tonneau de pluie | 2 planches, 1 corde, 3 PA | +2 eau chaque matin |
+| Fumoir (requiert cuisine) | 3 bois, 2 pierres, 4 PA | chaque matin, 1 vivre devient 2 rations |
+| Dortoir (requiert palissade) | 4 planches, 3 tissus, 10 PA | +1 PA chaque matin pour tous |
+
+### Repas (cuisine ou four)
+Pain, bouillon (mange et boit), plat mijoté (+1 PA), tourte (+2 PA). Un repas compte comme le repas du jour.
+
+### Équipement emporté
+Objets du coffre du joueur, un porté par expédition : sac de cuir (+1 place), bottes de marche
+(1 déplacement gratuit par jour), cape de veilleur (garde à −1 PA), lame ouvragée (+3 défense au camp).
+L'équipement quitte le coffre au départ, revient aux survivants, est perdu en cas de mort.
+
+### Atelier personnel
+Trophées + écus → équipement (table `player_recipes`, RPC `objet_fabriquer`).
+
+### Atelier de guilde
+Les officiers dépensent la banque de guilde (`guild_recipes`, RPC `guilde_fabriquer`) :
+- objets offerts à un membre (sac, bottes ; cape et lame dès QG 2) ;
+- améliorations permanentes (`guild_upgrades`) : caisse de vivres (+5 vivres au départ),
+  tonneaux de guilde (+5 eau), plans d'atelier (QG 2, établi monté au départ),
+  cuisine de campagne (QG 3, cuisine montée au départ).
+Valeurs d'équilibrage dans `balance` (rain_barrel_water, dormitory_ap, smokehouse_rations,
+equip_blade_defense, guild_provisions).

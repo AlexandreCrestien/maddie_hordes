@@ -4,6 +4,9 @@ extends Control
 
 var _data: Dictionary = {}
 var _types: Array = []
+var _equip_effects: Dictionary = {}
+var _player_recipes: Array = []
+var _equipped: Variant = null
 var _body: VBoxContainer
 var _message: Label
 var _busy := false
@@ -29,6 +32,16 @@ func refresh() -> void:
 		_message.text = r["error"]
 		return
 	_data = r["data"]
+	var me := await Supabase.select_rows("profiles", "select=equipment&id=eq." + Supabase.user_id)
+	_equipped = me["data"][0]["equipment"] if me["ok"] and not (me["data"] as Array).is_empty() else null
+	if _equip_effects.is_empty():
+		var fx := await Supabase.select_rows("equipment_effects", "select=*")
+		if fx["ok"]:
+			for f: Dictionary in fx["data"]:
+				_equip_effects[f["item"]] = f["effet"]
+		var pr := await Supabase.select_rows("player_recipes", "select=*&order=ecus")
+		if pr["ok"]:
+			_player_recipes = pr["data"]
 	if _types.is_empty():
 		var t := await Supabase.select_rows("item_types", "select=code,nom&order=kind.desc,nom")
 		if t["ok"]:
@@ -42,13 +55,56 @@ func refresh() -> void:
 		_body.add_child(UI.label("Rien encore. Les survivants rapportent des trophées de chaque expédition, "
 			+ "et une trouvaille rare s'ils tiennent jusqu'au bout.", 22))
 	for it: Dictionary in items:
-		var kind := "trouvaille" if it["type"] == "trouvaille" else "trophée"
-		_body.add_child(UI.row("%s × %d (%s, %d écus)" % [it["nom"], it["quantite"], kind, it["valeur"]],
-			"Vendre 1", _call.bind("objet_vendre", {"p_item": it["code"], "p_qty": 1})))
+		var kind: String = {"trouvaille": "trouvaille", "trophee": "trophée", "equipement": "équipement"}.get(it["type"], "")
+		var line := UI.row("%s × %d (%s, %d écus)" % [it["nom"], it["quantite"], kind, it["valeur"]],
+			"", Callable(), UI.asset("icones", it["code"]))
+		if _equip_effects.has(it["code"]):
+			if _equipped == it["code"]:
+				line.add_child(_small("Retirer", _call.bind("profil_equiper", {"p_item": null})))
+			else:
+				line.add_child(_small("Équiper", _call.bind("profil_equiper", {"p_item": it["code"]})))
+		line.add_child(_small("Vendre 1", _call.bind("objet_vendre", {"p_item": it["code"], "p_qty": 1})))
+		_body.add_child(line)
+		if _equip_effects.has(it["code"]):
+			_body.add_child(UI.label("     %s%s" % [_equip_effects[it["code"]],
+				" · équipé pour la prochaine expédition (perdu si tu meurs)" if _equipped == it["code"] else ""], 20))
+
+	_render_workshop(items)
 
 	_render_trades()
 	if not items.is_empty():
 		_render_offer(items)
+
+
+func _render_workshop(items: Array) -> void:
+	_body.add_child(UI.section("Atelier personnel"))
+	_body.add_child(UI.label("Transforme tes trophées en équipement à emporter en expédition.", 20))
+	var owned := {}
+	for it: Dictionary in items:
+		owned[it["code"]] = int(it["quantite"])
+	var names := {}
+	for t: Dictionary in _types:
+		names[t["code"]] = t["nom"]
+	for r: Dictionary in _player_recipes:
+		var parts: PackedStringArray = []
+		var ok := int(_data.get("ecus", 0)) >= int(r["ecus"])
+		for k: String in r["inputs"]:
+			parts.append("%d %s (%d)" % [r["inputs"][k], names.get(k, k), owned.get(k, 0)])
+			if owned.get(k, 0) < int(r["inputs"][k]):
+				ok = false
+		var line := UI.row(r["nom"], "", Callable(), UI.asset("icones", r["output"]))
+		var b := _small("Fabriquer", _call.bind("objet_fabriquer", {"p_code": r["code"]}))
+		b.disabled = not ok
+		line.add_child(b)
+		_body.add_child(line)
+		_body.add_child(UI.label("     %s + %d écus · %s" % [", ".join(parts), r["ecus"], _equip_effects.get(r["output"], "")], 20))
+
+
+func _small(text: String, on_pressed: Callable) -> Button:
+	var b := UI.button(text, on_pressed)
+	b.custom_minimum_size = Vector2(120, 60)
+	b.add_theme_font_size_override("font_size", 22)
+	return b
 
 
 func _render_trades() -> void:

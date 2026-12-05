@@ -32,6 +32,11 @@ const ECLATS := [["Second souffle", "second_souffle"], ["Retour éclair", "retou
 const SKILL_NAMES := {"retour_camp": "le retour au camp", "fortifier": "fortifier", "dernier_rempart": "le dernier rempart",
 	"reserves": "les réserves", "festin": "le festin", "second_souffle": "second souffle",
 	"retour_eclair": "retour éclair", "veille": "veille", "fouille_sure": "fouille sûre"}
+## Effet des améliorations du camp (chantiers sans défense).
+const CAMP_EFFECTS := {
+	"tonneau_de_pluie": "+2 eau chaque matin", "fumoir": "1 vivres → 2 rations chaque matin",
+	"dortoir": "+1 PA pour tous chaque matin", "puits": "+3 eau chaque matin",
+}
 const DEATH_CAUSES := {"soif": "de soif", "dehors": "dehors, la nuit", "attaque": "pendant l'attaque"}
 
 var _exp: Dictionary = {}
@@ -349,6 +354,8 @@ func _render_buildings() -> void:
 		var code: String = t["code"]
 		var b: Dictionary = _buildings.get(code, {})
 		var defense := " (+%d déf.)" % t["defense"] if int(t["defense"]) > 0 else ""
+		if CAMP_EFFECTS.has(code):
+			defense = " (%s)" % CAMP_EFFECTS[code]
 		if not b.is_empty() and b["built"]:
 			_build_box.add_child(UI.row("✓ %s%s" % [t["nom"], defense], "", Callable(), UI.asset("batiments", code)))
 			continue

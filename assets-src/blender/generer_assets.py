@@ -709,6 +709,83 @@ def mur_de_briques(rng):
             jitter(c, 0.01, rng)
 
 
+# --- Camp, repas et équipement ------------------------------------------------------------
+
+def tonneau_de_pluie(rng):
+    cyl((0, 0, 0.35), 0.35, 0.7, "tronc", verts=12)
+    for z in (0.12, 0.58):
+        cyl((0, 0, z), 0.37, 0.06, "fer", verts=12)
+    cyl((0, 0, 0.71), 0.31, 0.02, "eau", verts=12)
+    cube((0.45, 0, 0.9), (0.04, 0.3, 0.02), "bois_clair", rot_z=0.0)
+    cyl((0.45, 0, 0.45), 0.03, 0.9, "tronc", verts=5)
+
+
+def fumoir(rng):
+    cube((0, 0, 0.45), (0.35, 0.35, 0.45), "bois_clair")
+    cone((0, 0, 1.05), 0.55, 0, 0.35, "tronc", verts=4, rot=(0, 0, math.radians(45)))
+    cube((0, -0.36, 0.25), (0.15, 0.02, 0.15), "feu")
+    for i in range(3):
+        sphere((0.1 * i - 0.1, 0.1, 1.35 + i * 0.15), 0.08 + 0.03 * i, "roche", scale=(1, 1, 0.8))
+
+
+def dortoir(rng):
+    for x in (-0.55, 0.55):
+        cone((x, 0, 0.35), 0.5, 0, 0.7, "toile", verts=4, rot=(0, 0, math.radians(45)))
+    cube((0, 0, 0.05), (1.0, 0.45, 0.05), "terre")
+    cube((0, -0.55, 0.12), (0.25, 0.08, 0.05), "toile_rouge")
+
+
+def icone_pain(rng):
+    sphere((0, 0, 0.15), 0.32, "pain", scale=(1.4, 0.9, 0.6))
+    for x in (-0.2, 0, 0.2):
+        cube((x, 0, 0.32), (0.03, 0.2, 0.01), "tablier", rot_z=0.4)
+
+
+def icone_bouillon(rng):
+    cyl((0, 0, 0.15), 0.35, 0.3, "argile", verts=12)
+    cyl((0, 0, 0.31), 0.31, 0.02, "herbes", verts=12)
+
+
+def icone_plat_mijote(rng):
+    cyl((0, 0, 0.18), 0.35, 0.36, "araignee", verts=10)
+    cyl((0, 0, 0.37), 0.31, 0.02, "pain", verts=10)
+    for (x, y) in [(-0.1, 0.05), (0.12, -0.05)]:
+        sphere((x, y, 0.4), 0.08, "chapeau", scale=(1, 1, 0.5))
+
+
+def icone_tourte(rng):
+    cyl((0, 0, 0.1), 0.4, 0.2, "pain", verts=12)
+    sphere((0, 0, 0.2), 0.38, "pain", scale=(1, 1, 0.35))
+    for a in range(5):
+        ang = a / 5 * math.tau
+        cube((0.18 * math.cos(ang), 0.18 * math.sin(ang), 0.33), (0.08, 0.02, 0.01), "tablier", rot_z=ang)
+
+
+def icone_sac_de_cuir(rng):
+    sphere((0, 0, 0.3), 0.35, "cuir", scale=(1, 0.8, 1))
+    cyl((0, 0, 0.62), 0.12, 0.1, "cuir", verts=8)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.2, minor_radius=0.03, location=(0, 0, 0.72),
+                                     rotation=(math.radians(90), 0, 0))
+    finish(bpy.context.object, "tronc")
+
+
+def icone_bottes_de_marche(rng):
+    for x in (-0.2, 0.2):
+        cyl((x, 0, 0.3), 0.12, 0.5, "cuir", verts=8)
+        cube((x, -0.1, 0.06), (0.12, 0.22, 0.06), "cuir")
+
+
+def icone_cape_de_veilleur(rng):
+    cone((0, 0, 0.4), 0.45, 0.12, 0.8, "bleu_tunique", verts=8)
+    sphere((0, 0, 0.82), 0.08, "or")
+
+
+def icone_lame_ouvragee(rng):
+    cube((0, 0, 0.55), (0.05, 0.015, 0.4), "gris_acier")
+    cube((0, 0, 0.13), (0.18, 0.04, 0.03), "or")
+    cyl((0, 0, 0.02), 0.03, 0.2, "cuir", verts=6)
+
+
 # --- Programme ----------------------------------------------------------------------
 
 ASSETS = [
@@ -758,6 +835,17 @@ ASSETS = [
     ("icones", "tisane", icone_tisane, 0.9, 45, 0.22),
     ("icones", "remede", icone_remede, 1.0, 40, 0.38),
     ("icones", "torche", icone_torche, 1.0, 45, 0.4),
+    ("batiments", "tonneau_de_pluie", tonneau_de_pluie, 1.6, 55, 0.45),
+    ("batiments", "fumoir", fumoir, 2.0, 55, 0.7),
+    ("batiments", "dortoir", dortoir, 2.3, 55, 0.3),
+    ("icones", "pain", icone_pain, 1.0, 50, 0.15),
+    ("icones", "bouillon", icone_bouillon, 1.0, 50, 0.15),
+    ("icones", "plat_mijote", icone_plat_mijote, 1.0, 50, 0.2),
+    ("icones", "tourte", icone_tourte, 1.0, 50, 0.15),
+    ("icones", "sac_de_cuir", icone_sac_de_cuir, 1.0, 45, 0.35),
+    ("icones", "bottes_de_marche", icone_bottes_de_marche, 1.0, 45, 0.25),
+    ("icones", "cape_de_veilleur", icone_cape_de_veilleur, 1.1, 40, 0.4),
+    ("icones", "lame_ouvragee", icone_lame_ouvragee, 1.1, 35, 0.45),
     # Personnages et créatures : vue de trois quarts face
     ("roles", "eclaireur", perso_eclaireur, 2.1, 70, 0.95),
     ("roles", "batisseur", perso_batisseur, 2.1, 70, 0.95),
