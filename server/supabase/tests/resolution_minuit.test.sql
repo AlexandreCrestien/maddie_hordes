@@ -73,8 +73,8 @@ select is((select day from expeditions where id = 'aaaaaaaa-0000-0000-0000-00000
 insert into expeditions (id, zone, status, day, defense, gate_open, started_at)
 values ('bbbbbbbb-0000-0000-0000-000000000000', 'mine', 'en_cours', 5, 40, true, now());
 
-insert into expedition_members (expedition_id, player_id, role, ate_today, drank_today)
-select 'bbbbbbbb-0000-0000-0000-000000000000', id, 'garde', true, true
+insert into expedition_members (expedition_id, player_id, role, ate_today, drank_today, last_action_day)
+select 'bbbbbbbb-0000-0000-0000-000000000000', id, 'garde', true, true, 5
 from auth.users
 where id::text between '00000000-0000-0000-0000-000000000006' and '00000000-0000-0000-0000-000000000013';
 
@@ -90,8 +90,8 @@ select is((select count(*)::int from journal
 -- Expédition C : dernière nuit (max 3 jours) → rapatriement.
 insert into expeditions (id, zone, status, day, max_days, defense, gate_open, started_at)
 values ('cccccccc-0000-0000-0000-000000000000', 'foret', 'en_cours', 3, 3, 1000, false, now());
-insert into expedition_members (expedition_id, player_id, role, ate_today, drank_today)
-values ('cccccccc-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000014', 'garde', true, true);
+insert into expedition_members (expedition_id, player_id, role, ate_today, drank_today, last_action_day)
+values ('cccccccc-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000014', 'garde', true, true, 3);
 
 select is(resolve_night('cccccccc-0000-0000-0000-000000000000', 3)->>'statut', 'terminee',
   'après la dernière nuit, l''expédition est terminée');

@@ -48,28 +48,51 @@ Fonctions appelables par le joueur connecté : `action_rejoindre`, `action_depla
 - Manger consomme 1 vivres, boire 1 eau, du sac.
 - Dépôt, retrait et porte : au camp seulement, et inscrits au journal.
 
-## Rôles (bonus de base, sans niveaux dans le MVP)
-- Éclaireur : déplacement moins cher.
-- Bâtisseur : plus de progression de chantier par PA.
-- Artisan : craft plus efficace.
-- Garde : plus de défense en montant la garde.
-- Intendant : plus de nourriture et d'eau tirées des ressources.
+## Rôles (appliqués par le serveur)
+- Éclaireur : 2 déplacements gratuits par jour.
+- Bâtisseur : 2 points d'avancement de chantier par PA au lieu de 1.
+- Artisan : fabrique sans dépenser de PA (1 PA pour les autres).
+- Garde : 10 de défense en montant la garde (5 pour les autres).
+- Intendant : 1 ration de plus à chaque cuisine.
 
-## Résolution de minuit (serveur)
-Fonction `resolve_night` (migration `20261205120000_resolution_minuit.sql`), lancée chaque minute par
-Supabase Cron via `resolve_due_nights`. La nuit du jour N tombe à `started_at + N × day_length` ;
-en journées de 24 h, le jour 1 commence au dernier minuit de Paris. Rejouer une nuit ne fait rien.
+## Chantiers (migration `20261205170000_regles_completes.sql`)
+Le premier PA investi lance le chantier et prend ses ressources dans la réserve. On ne dépense jamais
+plus de PA que le chantier n'en demande encore. Terminé, il ajoute sa défense au camp.
 
-Dans l'ordre :
-1. Faim et soif : sans manger ou sans boire dans la journée, le compteur augmente. 2 jours sans eau : mort (cause « soif »).
-2. Un joueur hors du camp (case 0, 0) à minuit meurt (cause « dehors »).
-3. Attaque : force = 10 + 4 × (N − 1) + 0,5 × (N − 1)², arrondie (nuit 1 : 10, nuit 10 : 87, nuit 30 : 547).
-   Défense = défense du camp, ou un quart seulement si la porte est ouverte.
-   Chaque tranche de 5 points non arrêtés fait une victime parmi les joueurs du camp (tirage déterministe).
-4. Matin : 6 PA, −1 si affamé, −2 si assoiffé. Repas et eau remis à zéro.
-5. Plus personne en vie : expédition anéantie. Dernière nuit passée : rapatriement des survivants. Sinon, jour suivant.
+| Chantier | Défense | Coût | Avancement requis | Prérequis |
+| --- | --- | --- | --- | --- |
+| Pieux | 6 | 2 bois | 2 | |
+| Palissade | 10 | 3 bois | 4 | |
+| Fosse | 8 | 2 pierre | 6 | |
+| Établi | 0 | 3 bois | 3 | |
+| Cuisine | 0 | 2 pierre, 1 bois | 2 | |
+| Puits | 0 | 3 pierre | 4 | |
+| Herse | 15 | 2 fer, 2 planche | 6 | Palissade |
+| Tour de guet | 2 | 3 planche, 1 corde | 6 | Palissade |
+| Mur de pierre | 25 | 6 pierre, 1 fer | 10 | Palissade |
 
-Toutes ces valeurs sont dans la table `balance`.
+- Puits : +3 eaux dans la réserve chaque matin.
+- Tour de guet : donne la force de l'attaque de la nuit (`prevision_attaque`).
+
+## Craft (de la réserve vers la réserve, au camp)
+| Recette | Atelier | Entrées | Sortie |
+| --- | --- | --- | --- |
+| Planche | Établi | 2 bois | 1 planche |
+| Corde | Établi | 2 tissu | 1 corde |
+| Piège à mâchoires | Établi | 1 fer, 1 planche | +3 défense |
+| Ration | Cuisine | 1 vivres | 1 ration |
+| Ragoût | Cuisine | 2 vivres, 1 eau | 3 rations |
+
+Manger consomme une ration en priorité, sinon des vivres.
+
+## Garde de nuit
+Au camp, 2 PA, une fois par nuit. La défense des gardes vivants s'ajoute à celle du camp
+(et subit aussi la réduction si la porte est ouverte).
+
+## Nuit, compléments
+- Avant tout : un joueur sans aucune action depuis 2 jours est renvoyé, sans récompense.
+- Après les morts : le sac de chaque joueur mort ou renvoyé est versé à la réserve.
+- Au matin : gardes et déplacements gratuits remis à zéro, eau du puits ajoutée.
 
 ## Zones du MVP
 - Forêt ancienne : bois de cœur ; loups, araignées géantes (grimpent), sylvains corrompus.

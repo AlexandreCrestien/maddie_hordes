@@ -21,7 +21,7 @@ insert into expeditions (id, zone, status, day, started_at)
 values ('aaaaaaaa-0000-0000-0000-000000000000', 'mine', 'en_cours', 1, now());
 insert into expedition_members (expedition_id, player_id, role, alive)
 values
-  ('aaaaaaaa-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000001', 'eclaireur', true),
+  ('aaaaaaaa-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000001', 'garde', true),
   ('aaaaaaaa-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000002', 'garde', false);
 
 -- Pour des tests prévisibles, la fouille trouve toujours quelque chose.
