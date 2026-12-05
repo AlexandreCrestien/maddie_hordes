@@ -46,6 +46,9 @@ var _recipes: Array = []
 var _tiles: Dictionary = {}
 var _journal: Array = []
 var _levels: Dictionary = {}
+var _usable: Dictionary = {}
+## Atelier affiché dans le menu de fabrication.
+var _workshop := "etabli"
 
 var _header: Label
 var _message: Label
@@ -117,7 +120,8 @@ func refresh() -> void:
 		"bag": ["inventory", "select=resource,quantity&%s&player_id=eq.%s&quantity=gt.0&order=resource" % [eq, Supabase.user_id]],
 		"types": ["building_types", "select=*&order=defense"],
 		"buildings": ["buildings", "select=*&" + eq],
-		"recipes": ["recipes", "select=*&order=code"],
+		"recipes": ["recipes", "select=*&order=artisan_level,code"],
+		"usable": ["usable_items", "select=*"],
 		"tiles": ["tiles", "select=x,y,searches_left&" + eq],
 		"journal": ["journal", "select=*&%s&order=id.desc&limit=20" % eq],
 	}
@@ -138,6 +142,9 @@ func refresh() -> void:
 	_bag = data["bag"]
 	_types = data["types"]
 	_recipes = data["recipes"]
+	_usable.clear()
+	for u: Dictionary in data["usable"]:
+		_usable[u["resource"]] = u["effet"]
 	_journal = data["journal"]
 	_buildings.clear()
 	for b: Dictionary in data["buildings"]:
@@ -294,16 +301,32 @@ func _add_action(text: String, function_name: String, params: Dictionary = {}) -
 func _render_bag() -> void:
 	UI.clear(_bag_box)
 	if _bag.is_empty():
-		_bag_box.add_child(UI.label("Vide (5 objets au maximum)."))
+		_bag_box.add_child(UI.label("Vide."))
+	var alive: bool = not _me.is_empty() and _me["alive"] and _exp["status"] == "en_cours"
 	for item: Dictionary in _bag:
+		var res: String = item["resource"]
 		var qty := int(item["quantity"])
-		var text := "%s × %d" % [UI.nice(item["resource"]), qty]
-		if _at_camp():
-			_bag_box.add_child(UI.row(text, "Déposer",
-				_act.bind("action_deposer", {"p_resource": item["resource"], "p_qty": qty}),
-				UI.asset("icones", item["resource"])))
-		else:
-			_bag_box.add_child(UI.row(text, "", Callable(), UI.asset("icones", item["resource"])))
+		var line := UI.row("%s × %d" % [UI.nice(res), qty], "", Callable(), UI.asset("icones", res))
+		if alive and _usable.has(res):
+			var use := _small_button("Utiliser", _act.bind("action_utiliser", {"p_resource": res}))
+			use.tooltip_text = _usable[res]
+			line.add_child(use)
+		if alive and _at_camp():
+			line.add_child(_small_button("Déposer", _act.bind("action_deposer", {"p_resource": res, "p_qty": qty})))
+		_bag_box.add_child(line)
+		if alive and _usable.has(res):
+			var hint := UI.label("     " + _usable[res], 18)
+			hint.modulate = Color(1, 1, 1, 0.7)
+			_bag_box.add_child(hint)
+	if not _me.is_empty() and _me.get("torch_lit", false):
+		_bag_box.add_child(UI.label("Torche allumée : ta prochaine fouille trouvera à coup sûr.", 20))
+
+
+func _small_button(text: String, on_pressed: Callable) -> Button:
+	var b := UI.button(text, on_pressed)
+	b.custom_minimum_size = Vector2(130, 60)
+	b.add_theme_font_size_override("font_size", 22)
+	return b
 
 
 func _render_stock() -> void:
@@ -342,20 +365,115 @@ func _render_buildings() -> void:
 
 func _render_crafts() -> void:
 	UI.clear(_craft_box)
-	var any := false
+	# Onglets : un par atelier qui a des recettes.
+	var shops: Array = []
 	for r: Dictionary in _recipes:
-		if not _is_built(r["workshop"]):
+		if not r["workshop"] in shops:
+			shops.append(r["workshop"])
+	if not _workshop in shops and not shops.is_empty():
+		_workshop = shops[0]
+	var tabs := HFlowContainer.new()
+	for code: String in shops:
+		var b := Button.new()
+		b.text = _workshop_name(code)
+		b.icon = UI.asset("batiments", code)
+		b.expand_icon = true
+		b.custom_minimum_size = Vector2(0, 64)
+		b.add_theme_font_size_override("font_size", 20)
+		b.add_theme_constant_override("icon_max_width", 44)
+		b.toggle_mode = true
+		b.button_pressed = code == _workshop
+		if not _is_built(code):
+			b.modulate = Color(1, 1, 1, 0.55)
+		b.pressed.connect(func() -> void:
+			_workshop = code
+			_render_crafts())
+		tabs.add_child(b)
+	_craft_box.add_child(tabs)
+
+	var built := _is_built(_workshop)
+	var no_shop_ok: bool = _me.get("role") == "artisan" and _my_role_level() >= 20
+	if not built:
+		_craft_box.add_child(UI.label("%s : à construire dans les chantiers%s." % [_workshop_name(_workshop),
+			" (artisan niveau 20 : tu peux fabriquer sans)" if no_shop_ok else ""], 22))
+	for r: Dictionary in _recipes:
+		if r["workshop"] != _workshop:
 			continue
-		any = true
 		var output := "+%d défense" % r["quantity"] if r["output"] == "defense" \
 			else "%d %s" % [r["quantity"], UI.nice(r["output"])]
-		var text := "%s : %s → %s" % [r["nom"], _cost_text(r["inputs"]), output]
-		if _at_camp():
-			_craft_box.add_child(UI.row(text, "Fabriquer", _act.bind("action_fabriquer", {"p_recipe": r["code"]})))
-		else:
-			_craft_box.add_child(UI.label(text))
-	if not any:
-		_craft_box.add_child(UI.label("Construis l'établi ou la cuisine pour fabriquer."))
+		var box := VBoxContainer.new()
+		var head := UI.row("%s → %s" % [r["nom"], output], "", Callable(),
+			UI.asset("icones", r["output"]) if r["output"] != "defense" else UI.asset("batiments", "pieux"))
+		var missing := _missing(r["inputs"])
+		var level := int(r.get("artisan_level", 0))
+		var locked: bool = level > 0 and not (_me.get("role") == "artisan" and _my_role_level() >= level)
+		var reason := ""
+		if locked:
+			reason = "Artisan niveau %d" % level
+		elif not built and not no_shop_ok:
+			reason = "Atelier à construire"
+		elif missing != "":
+			reason = "Manque : " + missing
+		elif not _at_camp():
+			reason = "Au camp seulement"
+		var b := _small_button("Fabriquer", _act.bind("action_fabriquer", {"p_recipe": r["code"]}))
+		b.disabled = reason != ""
+		head.add_child(b)
+		box.add_child(head)
+		box.add_child(_inputs_row(r["inputs"], reason))
+		if locked:
+			box.modulate = Color(1, 1, 1, 0.5)
+		_craft_box.add_child(box)
+
+
+## Ligne des ingrédients avec leurs icônes et ce qui manque.
+func _inputs_row(inputs: Dictionary, reason: String) -> HFlowContainer:
+	var row := HFlowContainer.new()
+	for k: String in inputs:
+		var pic := TextureRect.new()
+		pic.texture = UI.asset("icones", k)
+		pic.custom_minimum_size = Vector2(36, 36)
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		row.add_child(pic)
+		var l := UI.label("%d %s  " % [inputs[k], UI.nice(k)], 20)
+		l.autowrap_mode = TextServer.AUTOWRAP_OFF
+		if _stock_qty(k) < int(inputs[k]):
+			l.add_theme_color_override("font_color", Color(1, 0.55, 0.45))
+		row.add_child(l)
+	if reason != "":
+		var r := UI.label("· " + reason, 20)
+		r.autowrap_mode = TextServer.AUTOWRAP_OFF
+		r.modulate = Color(1, 1, 1, 0.7)
+		row.add_child(r)
+	return row
+
+
+func _missing(inputs: Dictionary) -> String:
+	var parts: PackedStringArray = []
+	for k: String in inputs:
+		var need := int(inputs[k]) - _stock_qty(k)
+		if need > 0:
+			parts.append("%d %s" % [need, UI.nice(k)])
+	return ", ".join(parts)
+
+
+func _stock_qty(resource: String) -> int:
+	for s: Dictionary in _stock:
+		if s["resource"] == resource:
+			return int(s["quantity"])
+	return 0
+
+
+func _workshop_name(code: String) -> String:
+	for t: Dictionary in _types:
+		if t["code"] == code:
+			return t["nom"]
+	return UI.nice(code)
+
+
+func _my_role_level() -> int:
+	return 0 if _me.is_empty() else _role_level(_me)
 
 
 func _render_members() -> void:

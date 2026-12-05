@@ -67,6 +67,10 @@ func _play(email: String) -> void:
 	await camp._act("action_boire", {})
 	_check(camp._header.text.contains("A bu : oui"), "boire affiché")
 	_check(camp._journal_box.get_child_count() >= 3, "journal affiché (%d lignes)" % camp._journal_box.get_child_count())
+	var tabs: HFlowContainer = camp._craft_box.get_child(0)
+	_check(tabs.get_child_count() >= 5, "menu des ateliers : %d onglets" % tabs.get_child_count())
+	_check(camp.find_children("*", "Button", true, false).any(func(b: Node) -> bool: return (b as Button).text == "Fabriquer"),
+		"recettes avec bouton Fabriquer")
 	for line in camp._journal_box.get_children():
 		print("     journal : ", (line as Label).text)
 

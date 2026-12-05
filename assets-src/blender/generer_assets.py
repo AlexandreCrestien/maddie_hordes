@@ -6,6 +6,7 @@ Chaque asset est modélisé par une fonction, puis rendu en PNG transparent.
 Lancer (Blender 4.x) :
     blender --background --factory-startup --python assets-src/blender/generer_assets.py -- <dossier_sortie> [taille]
 
+Option : une liste de noms séparés par des virgules après la taille, pour ne générer que ceux-là.
 Les rendus vont dans <dossier_sortie>/tuiles, /batiments et /icones.
 """
 
@@ -55,6 +56,15 @@ PALETTE = {
     "kobold": "#a5553a",
     "troll": "#7b8a86",
     "ecorce_morte": "#4a3d33",
+    "argile": "#b5653f",
+    "charbon": "#2b2b2e",
+    "resine": "#d99a2b",
+    "herbes": "#6fa04a",
+    "champignon": "#c9b49a",
+    "chapeau": "#9a3b2a",
+    "brique": "#a54a33",
+    "verre": "#bfe3d8",
+    "potion": "#8a4fb3",
 }
 
 
@@ -595,6 +605,110 @@ def icone_ration(rng):
     cube((0, 0, 0.12), (0.04, 0.26, 0.125), "cuir")
 
 
+# --- Ressources et crafts ----------------------------------------------------------------
+
+def icone_herbes(rng):
+    for i in range(7):
+        a = i / 7 * math.tau
+        cone((0.12 * math.cos(a), 0.12 * math.sin(a), 0.25), 0.07, 0, 0.55, "herbes", verts=4,
+             rot=(0.35 * math.sin(a), 0.35 * math.cos(a), 0))
+    cyl((0, 0, 0.12), 0.11, 0.06, "toile", verts=8)
+
+
+def icone_champignons(rng):
+    for (x, y, h, r) in [(-0.15, 0, 0.3, 0.2), (0.2, 0.05, 0.22, 0.15)]:
+        cyl((x, y, h / 2), 0.06, h, "champignon", verts=8)
+        sphere((x, y, h), r, "chapeau", scale=(1, 1, 0.5))
+
+
+def icone_resine(rng):
+    for (x, z, r) in [(0, 0.2, 0.22), (0.18, 0.12, 0.13), (-0.16, 0.1, 0.11)]:
+        sphere((x, 0, z), r, "resine", scale=(1, 1, 1.25))
+
+
+def icone_charbon(rng):
+    for _ in range(5):
+        rock((rng.uniform(-0.25, 0.25), rng.uniform(-0.1, 0.1), 0.12), rng.uniform(0.12, 0.2), "charbon", rng)
+
+
+def icone_argile(rng):
+    sphere((0, 0, 0.18), 0.32, "argile", scale=(1.2, 1, 0.6))
+    sphere((0.25, -0.1, 0.12), 0.15, "argile", scale=(1, 1, 0.7))
+
+
+def icone_lingot(rng):
+    bpy.ops.mesh.primitive_cube_add(location=(0, 0, 0.12))
+    o = bpy.context.object
+    o.scale = (0.4, 0.2, 0.11)
+    for v in o.data.vertices:
+        if v.co.z > 0:
+            v.co.x *= 0.8
+            v.co.y *= 0.75
+    finish(o, "gris_acier")
+
+
+def icone_brique(rng):
+    for (x, z) in [(-0.2, 0.1), (0.2, 0.1), (0, 0.3)]:
+        cube((x, 0, z), (0.19, 0.12, 0.09), "brique")
+
+
+def icone_tisane(rng):
+    cyl((0, 0, 0.2), 0.2, 0.4, "argile", verts=10)
+    cyl((0, 0, 0.41), 0.17, 0.02, "herbes", verts=10)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.1, minor_radius=0.03, location=(0.24, 0, 0.22),
+                                     rotation=(math.radians(90), 0, 0))
+    finish(bpy.context.object, "argile")
+
+
+def icone_remede(rng):
+    sphere((0, 0, 0.25), 0.25, "verre")
+    sphere((0, 0, 0.22), 0.2, "potion")
+    cyl((0, 0, 0.55), 0.07, 0.2, "verre", verts=8)
+    cyl((0, 0, 0.68), 0.08, 0.06, "cuir", verts=8)
+
+
+def icone_torche(rng):
+    cyl((0, 0, 0.3), 0.05, 0.6, "tronc", verts=6, rot=(0, math.radians(25), 0))
+    cyl((0.13, 0, 0.58), 0.09, 0.14, "toile", verts=6, rot=(0, math.radians(25), 0))
+    cone((0.17, 0, 0.72), 0.1, 0, 0.25, "feu", verts=5)
+
+
+def forge(rng):
+    cube((0, 0, 0.35), (0.45, 0.35, 0.35), "roche_sombre")
+    cube((0, -0.36, 0.25), (0.22, 0.02, 0.15), "feu")
+    cyl((0.3, 0.2, 0.95), 0.1, 0.6, "roche", verts=6)
+    cube((-0.75, 0, 0.3), (0.15, 0.1, 0.06), "gris_acier")
+    cyl((-0.75, 0, 0.12), 0.08, 0.24, "tronc", verts=6)
+
+
+def four(rng):
+    sphere((0, 0, 0.2), 0.55, "brique", scale=(1, 1, 0.9))
+    cube((0, -0.5, 0.2), (0.18, 0.08, 0.14), "charbon")
+    cone((0, -0.5, 0.12), 0.08, 0, 0.15, "feu", verts=5)
+    cyl((0.2, 0.2, 0.7), 0.07, 0.3, "roche", verts=6)
+
+
+def apothicairerie(rng):
+    cube((0, 0, 0.45), (0.5, 0.25, 0.04), "bois_clair")
+    for x in (-0.42, 0.42):
+        cyl((x, 0, 0.22), 0.04, 0.45, "tronc", verts=5)
+    for i, c in enumerate(("potion", "herbes", "verre", "resine")):
+        sphere((-0.3 + i * 0.2, 0, 0.58), 0.08, c, scale=(1, 1, 1.3))
+    cube((0, 0.2, 0.85), (0.5, 0.03, 0.4), "tronc")
+    for x in (-0.3, 0, 0.3):
+        cone((x, 0.15, 0.95), 0.05, 0, 0.2, "herbes", verts=4)
+
+
+def mur_de_briques(rng):
+    for row in range(5):
+        for i in range(6):
+            x = -0.85 + i * 0.34 + (0.17 if row % 2 else 0)
+            if abs(x) > 0.95:
+                continue
+            c = cube((x, 0, 0.09 + row * 0.18), (0.16, 0.16, 0.08), rng.choice(["brique", "brique", "argile"]))
+            jitter(c, 0.01, rng)
+
+
 # --- Programme ----------------------------------------------------------------------
 
 ASSETS = [
@@ -630,6 +744,20 @@ ASSETS = [
     ("batiments", "mur_de_pierre", mur_de_pierre, 2.1, 65, 0.55),
     ("batiments", "etabli", etabli, 1.7, 55, 0.4),
     ("batiments", "cuisine", cuisine, 1.6, 55, 0.45),
+    ("batiments", "forge", forge, 2.0, 55, 0.45),
+    ("batiments", "four", four, 1.8, 55, 0.35),
+    ("batiments", "apothicairerie", apothicairerie, 1.8, 55, 0.5),
+    ("batiments", "mur_de_briques", mur_de_briques, 2.1, 65, 0.45),
+    ("icones", "herbes", icone_herbes, 1.1, 50, 0.25),
+    ("icones", "champignons", icone_champignons, 1.0, 50, 0.2),
+    ("icones", "resine", icone_resine, 0.9, 50, 0.2),
+    ("icones", "charbon", icone_charbon, 1.0, 50, 0.1),
+    ("icones", "argile", icone_argile, 1.1, 50, 0.15),
+    ("icones", "lingot", icone_lingot, 1.0, 55, 0.12),
+    ("icones", "brique", icone_brique, 1.0, 55, 0.2),
+    ("icones", "tisane", icone_tisane, 0.9, 45, 0.22),
+    ("icones", "remede", icone_remede, 1.0, 40, 0.38),
+    ("icones", "torche", icone_torche, 1.0, 45, 0.4),
     # Personnages et créatures : vue de trois quarts face
     ("roles", "eclaireur", perso_eclaireur, 2.1, 70, 0.95),
     ("roles", "batisseur", perso_batisseur, 2.1, 70, 0.95),
@@ -649,7 +777,10 @@ def main() -> None:
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     out = os.path.abspath(argv[0] if argv else "rendus")
     size = int(argv[1]) if len(argv) > 1 else 256
+    only = set(argv[2].split(",")) if len(argv) > 2 else None  # noms à générer, sinon tout
     for folder, name, build, scale, tilt, target in ASSETS:
+        if only and name not in only:
+            continue
         reset_scene(size)
         _materials.clear()
         build(random.Random(name))  # graine fixe : même asset à chaque génération

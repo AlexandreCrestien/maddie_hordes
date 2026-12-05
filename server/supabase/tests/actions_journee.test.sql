@@ -60,7 +60,7 @@ update expedition_members set action_points = 5 where player_id = '00000000-0000
 
 -- Fouille
 create temp table r as select action_fouiller('aaaaaaaa-0000-0000-0000-000000000000') as res;
-select ok((select res->>'trouve' from r) in ('pierre', 'fer', 'eau', 'vivres'), 'la fouille trouve un butin de la mine');
+select ok((select res->>'trouve' from r) in (select resource from zone_loot where zone = 'mine'), 'la fouille trouve un butin de la mine');
 select is((select (res->>'fouilles_restantes')::int from r), 2, 'la case a encore 2 fouilles');
 select is((select (res->>'pa')::int from r), 4, 'fouiller coûte 1 PA');
 select is((select sum(quantity)::int from inventory where player_id = '00000000-0000-0000-0000-000000000001'), 1,

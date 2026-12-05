@@ -182,3 +182,16 @@ Il garde toute l'expérience gagnée, proportionnelle aux jours survécus. Inact
   suivants des écus. Déblocages : 20 nuits de garde → ration de départ, 100 fouilles → eau de départ,
   15 chantiers → planche de départ. Seul survivant d'une nuit : succès et +1 action d'éclat à la prochaine
   expédition. Un renvoi ou une mort ne rapportent rien.
+
+## Ressources et crafts (migration `20261205220000_ressources_crafts.sql`)
+- **Fouille** : la forêt donne aussi herbes, champignons et résine ; la mine, charbon et argile.
+- **Nouveaux ateliers** (chantiers sans défense) : forge (3 pierre, 1 fer), four (2 pierre, 2 argile),
+  apothicairerie (2 planche, 2 herbes). **Mur de briques** : 6 briques et 1 lingot, +30 de défense, après la palissade.
+- **Recettes** : établi → torche (bois + résine) ; forge → lingot (2 fer + charbon), chausse-trapes (+5 déf.),
+  lames de rempart (+12 déf.) ; four → briques (2 argile + charbon), pots de poix (+7 déf.) ; cuisine → tisane
+  (herbes + eau), soupe aux champignons (3 rations) ; apothicairerie → remède (2 herbes + résine), baume (2 remèdes).
+- **Objets à utiliser depuis le sac** (`action_utiliser`, table `usable_items`) : tisane (compte comme boire, +1 PA),
+  remède (+3 PA, une fois par jour), torche (la prochaine fouille du jour trouve à coup sûr ; elle s'éteint la nuit),
+  plus ration, vivres et eau.
+- **Client** : le menu des ateliers a un onglet par atelier, montre les ingrédients avec leurs icônes, ce qui manque
+  et pourquoi une recette est bloquée ; le sac a un bouton Utiliser avec l'effet de l'objet.
