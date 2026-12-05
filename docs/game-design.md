@@ -44,6 +44,22 @@ jour 30 sont rapatriés avec leur part de la ressource rare.
 - Garde : plus de défense en montant la garde.
 - Intendant : plus de nourriture et d'eau tirées des ressources.
 
+## Résolution de minuit (serveur)
+Fonction `resolve_night` (migration `20261205120000_resolution_minuit.sql`), lancée chaque minute par
+Supabase Cron via `resolve_due_nights`. La nuit du jour N tombe à `started_at + N × day_length` ;
+en journées de 24 h, le jour 1 commence au dernier minuit de Paris. Rejouer une nuit ne fait rien.
+
+Dans l'ordre :
+1. Faim et soif : sans manger ou sans boire dans la journée, le compteur augmente. 2 jours sans eau : mort (cause « soif »).
+2. Un joueur hors du camp (case 0, 0) à minuit meurt (cause « dehors »).
+3. Attaque : force = 10 + 4 × (N − 1) + 0,5 × (N − 1)², arrondie (nuit 1 : 10, nuit 10 : 87, nuit 30 : 547).
+   Défense = défense du camp, ou un quart seulement si la porte est ouverte.
+   Chaque tranche de 5 points non arrêtés fait une victime parmi les joueurs du camp (tirage déterministe).
+4. Matin : 6 PA, −1 si affamé, −2 si assoiffé. Repas et eau remis à zéro.
+5. Plus personne en vie : expédition anéantie. Dernière nuit passée : rapatriement des survivants. Sinon, jour suivant.
+
+Toutes ces valeurs sont dans la table `balance`.
+
 ## Zones du MVP
 - Forêt ancienne : bois de cœur ; loups, araignées géantes (grimpent), sylvains corrompus.
 - Mine abandonnée : minerai ; gobelins (creusent sous les murs), kobolds, trolls des cavernes.
