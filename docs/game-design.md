@@ -155,3 +155,30 @@ Il garde toute l'expérience gagnée, proportionnelle aux jours survécus. Inact
   jusqu'au bout. Les objets se revendent au marchand contre des écus (`objet_vendre`) ou s'échangent avec
   n'importe quel joueur : un objet contre un objet et/ou des écus, tout est vérifié et échangé d'un coup à
   l'acceptation (`echange_proposer`, `echange_repondre`, `echange_annuler`).
+
+## Progression entre parties (migration `20261205210000_progression.sql`, validé avec Rose le 2026-12-05)
+- **XP de métier** : 10 par nuit survécue (`xp_per_night`) sur le rôle joué ; +50 % de l'XP de l'expédition
+  pour qui tient jusqu'au bout ou rentre par retraite (`xp_end_bonus`). Un mort garde ses nuits ; un renvoyé
+  pour inactivité perd l'XP de l'expédition. Métier de 1 à 50 : XP totale du niveau L = 40(L-1) + (L-1)L
+  (niveau 10 : 450, une expédition de 30 jours ; niveau 30 : 2 030 ; niveau 50 : 4 410).
+- **Renom** : la même XP + le renom des succès. Compte de 1 à 100 : renom du niveau L = 50(L-1) + 2(L-1)L.
+- **Paliers de métier** (tous les 10 niveaux) :
+  - Éclaireur : 3 déplacements gratuits · +10 % de trouvaille · une fouille par jour sur une case épuisée ·
+    +1 place de sac · retour au camp pour 1 PA une fois par jour.
+  - Bâtisseur : 1 PA de chantier offert par jour · +10 % de défense sur ses chantiers · un lancement par jour
+    coûte un matériau de moins · 3 points d'avancement par PA · fortifier (+5 cette nuit, 1 PA, une fois par jour).
+  - Artisan : +1 objet une fois par jour · fabrique sans l'atelier · une recette par jour coûte un matériau de
+    moins · recettes avancées (barricade, conserves) · équipement pour son coffre (lame ouvragée, cape de veilleur).
+  - Garde : 12 de défense de garde · garde sans PA · 15 de défense de garde · +5 de défense de garde
+    (une victime de moins) · dernier rempart (+30 une nuit par expédition).
+  - Intendant : +2 rations à la cuisine · nourriture hors limite de prises · le puits donne 2 eaux de plus ·
+    réserves (personne n'a faim une nuit, une fois par expédition) · festin (+1 PA pour tous, une fois par expédition).
+- **Améliorations du compte** : 5 titre · 10 +1 place de sac · 15 un objet de départ (eau, ration ou planche) ·
+  20 une action d'éclat par expédition · 30 un second objet de départ · 40 deux actions d'éclat · 50 +1 place de
+  sac · 60 +1 prise par jour dans la réserve · 75 trois actions d'éclat · 100 Légende.
+- **Actions d'éclat** : second souffle (+3 PA), retour éclair (au camp), veille (garde sans PA), fouille sûre
+  (fouille gratuite qui trouve à coup sûr).
+- **Succès** (13, à paliers) : chaque palier donne un titre ; les deux premiers paliers donnent du renom, les
+  suivants des écus. Déblocages : 20 nuits de garde → ration de départ, 100 fouilles → eau de départ,
+  15 chantiers → planche de départ. Seul survivant d'une nuit : succès et +1 action d'éclat à la prochaine
+  expédition. Un renvoi ou une mort ne rapportent rien.

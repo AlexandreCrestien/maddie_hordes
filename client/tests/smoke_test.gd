@@ -118,3 +118,8 @@ func _guild(email: String, pseudo: String) -> void:
 	add_child(chest)
 	await chest.refresh()
 	_check((chest._body.get_child(0) as Label).text == "0 écus", "coffre affiché")
+	var profile: Control = load("res://scenes/profil.tscn").instantiate()
+	add_child(profile)
+	await profile.refresh()
+	_check((profile._body.get_child(1) as Label).text.begins_with("Niveau 1"), "profil : niveau du compte")
+	_check(profile._message.text == "", "profil sans erreur " + profile._message.text)

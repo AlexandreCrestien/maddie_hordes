@@ -10,6 +10,7 @@ const ZONE_NAMES := {"foret": "Forêt ancienne", "mine": "Mine abandonnée"}
 const STATUS_NAMES := {"inscription": "inscriptions ouvertes", "en_cours": "en cours", "terminee": "terminée"}
 
 var _list: VBoxContainer
+var _role_levels: Dictionary = {}
 var _status: Label
 
 
@@ -21,6 +22,7 @@ func _ready() -> void:
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 14)
 	col.add_child(_list)
+	col.add_child(UI.button("Mon profil", func() -> void: get_tree().change_scene_to_file("res://scenes/profil.tscn")))
 	col.add_child(UI.button("Ma guilde", _guild))
 	col.add_child(UI.button("Mon coffre", func() -> void: get_tree().change_scene_to_file("res://scenes/coffre.tscn")))
 	col.add_child(UI.button("Classement des guildes",
@@ -41,6 +43,9 @@ func refresh() -> void:
 		_status.text = exps["error"] if not exps["ok"] else mine["error"]
 		return
 	_status.text = ""
+	var lv := await Supabase.call_rpc("niveaux_joueurs", {"p_players": [Supabase.user_id]})
+	if lv["ok"] and lv["data"] is Dictionary and (lv["data"] as Dictionary).has(Supabase.user_id):
+		_role_levels = lv["data"][Supabase.user_id].get("metiers", {})
 
 	var membership := {}
 	for m: Dictionary in mine["data"]:
@@ -79,9 +84,9 @@ func _add_expedition(e: Dictionary, member: Dictionary) -> void:
 		for r: String in ROLES:
 			var icon := UI.asset("roles", r)
 			if icon != null:
-				roles.add_icon_item(icon, ROLE_NAMES[r])
+				roles.add_icon_item(icon, "%s · niv. %d" % [ROLE_NAMES[r], int(_role_levels.get(r, 1))])
 			else:
-				roles.add_item(ROLE_NAMES[r])
+				roles.add_item("%s · niv. %d" % [ROLE_NAMES[r], int(_role_levels.get(r, 1))])
 		box.add_child(roles)
 		box.add_child(UI.button("Rejoindre", func() -> void: _join(id, ROLES[roles.selected])))
 	_list.add_child(box)

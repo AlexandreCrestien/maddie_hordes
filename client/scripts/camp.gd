@@ -20,6 +20,18 @@ const ZONE_CREATURES := {
 }
 const END_REASONS := {"retraite": "retraite, le butin rentre à la banque de guilde",
 	"rapatriement": "rapatriement", "aneantie": "camp anéanti"}
+## Compétences de métier : [niveau, texte, code, au camp seulement].
+const SKILLS := {
+	"eclaireur": [[50, "Retour au camp (1 PA)", "retour_camp", false]],
+	"batisseur": [[50, "Fortifier (+5 cette nuit)", "fortifier", true]],
+	"garde": [[50, "Dernier rempart (+30)", "dernier_rempart", true]],
+	"intendant": [[40, "Réserves (pas de faim cette nuit)", "reserves", false], [50, "Festin (+1 PA pour tous)", "festin", true]],
+}
+const ECLATS := [["Second souffle", "second_souffle"], ["Retour éclair", "retour_eclair"],
+	["Veille", "veille"], ["Fouille sûre", "fouille_sure"]]
+const SKILL_NAMES := {"retour_camp": "le retour au camp", "fortifier": "fortifier", "dernier_rempart": "le dernier rempart",
+	"reserves": "les réserves", "festin": "le festin", "second_souffle": "second souffle",
+	"retour_eclair": "retour éclair", "veille": "veille", "fouille_sure": "fouille sûre"}
 const DEATH_CAUSES := {"soif": "de soif", "dehors": "dehors, la nuit", "attaque": "pendant l'attaque"}
 
 var _exp: Dictionary = {}
@@ -33,6 +45,7 @@ var _buildings: Dictionary = {}
 var _recipes: Array = []
 var _tiles: Dictionary = {}
 var _journal: Array = []
+var _levels: Dictionary = {}
 
 var _header: Label
 var _message: Label
@@ -132,6 +145,9 @@ func refresh() -> void:
 	_tiles.clear()
 	for t: Dictionary in data["tiles"]:
 		_tiles[Vector2i(int(t["x"]), int(t["y"]))] = int(t["searches_left"])
+	var ids: Array = _members.map(func(m: Dictionary) -> String: return m["player_id"])
+	var lv := await Supabase.call_rpc("niveaux_joueurs", {"p_players": ids})
+	_levels = lv["data"] if lv["ok"] and lv["data"] is Dictionary else {}
 	_pseudos.clear()
 	_me = {}
 	for m: Dictionary in _members:
@@ -254,6 +270,15 @@ func _render_actions() -> void:
 	if _is_built("tour_de_guet"):
 		_add_action("Prévision de l'attaque", "prevision_attaque")
 	if not _me.is_empty() and _me["alive"] and _exp["status"] == "en_cours":
+		var lvl := _role_level(_me)
+		for sk: Array in SKILLS.get(_me["role"], []):
+			if lvl >= int(sk[0]) and (not bool(sk[3]) or _at_camp()):
+				_add_action(sk[1], "action_competence", {"p_code": sk[2]})
+		var eclats := int(_me.get("eclats_left", 0))
+		if eclats > 0:
+			for e: Array in ECLATS:
+				if (e[1] != "veille" or _at_camp()) and (e[1] != "fouille_sure" or not _at_camp()):
+					_add_action("%s (éclat, %d)" % [e[0], eclats], "action_eclat", {"p_code": e[1]})
 		if _me.get("retreat_vote", false):
 			_add_action("Annuler mon vote de retraite", "action_retraite", {"p_vote": false})
 		else:
@@ -338,8 +363,8 @@ func _render_members() -> void:
 	for m: Dictionary in _members:
 		var state := "vivant" if m["alive"] else "sorti (jour %d)" % m["died_on_day"]
 		var guard := " · de garde" if m["alive"] and m["on_guard"] else ""
-		var line := UI.row("%s · %s · %s%s" % [
-			_pseudos.get(m["player_id"], "?"), ROLE_NAMES.get(m["role"], m["role"]), state, guard],
+		var line := UI.row("%s · %s niv. %d · %s%s" % [
+			_pseudos.get(m["player_id"], "?"), ROLE_NAMES.get(m["role"], m["role"]), _role_level(m), state, guard],
 			"", Callable(), UI.asset("roles", m["role"]))
 		if not m["alive"]:
 			line.modulate = Color(1, 1, 1, 0.45)
@@ -385,6 +410,10 @@ func _journal_text(j: Dictionary) -> String:
 			return "%s monte la garde" % who
 		"depart":
 			return "Départ de l'expédition"
+		"competence":
+			return "%s utilise %s" % [who, SKILL_NAMES.get(d.get("code", ""), d.get("code", ""))]
+		"eclat":
+			return "%s fait une action d'éclat : %s" % [who, SKILL_NAMES.get(d.get("code", ""), d.get("code", ""))]
 		"retraite_pour":
 			return "%s vote la retraite" % who
 		"retraite_contre":
@@ -423,6 +452,10 @@ func _result_text(function_name: String, r: Dictionary) -> String:
 			return "Fabriqué."
 		"prevision_attaque":
 			return "La tour de guet annonce une attaque de %d cette nuit." % d
+		"action_competence", "action_eclat":
+			if d is Dictionary and d.has("trouve"):
+				return "Tu trouves : %s." % UI.nice(d["trouve"]) if d["trouve"] != null else "Tu ne trouves rien."
+			return "C'est fait."
 		"action_retraite":
 			return "Retraite : %d pour sur %d vivants." % [d["pour"], d["vivants"]]
 	return ""
@@ -433,6 +466,12 @@ func _back() -> void:
 
 
 # --- Outils ---------------------------------------------------------------------
+
+func _role_level(m: Dictionary) -> int:
+	var info: Dictionary = _levels.get(m["player_id"], {})
+	var roles: Dictionary = info.get("metiers", {})
+	return int(roles.get(m["role"], 1))
+
 
 func _my_pos() -> Vector2i:
 	return Vector2i(int(_me.get("pos_x", 0)), int(_me.get("pos_y", 0)))

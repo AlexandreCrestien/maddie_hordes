@@ -132,6 +132,7 @@ select pg_temp.en_tant_que(pg_temp.j(1)::text);
 create temp table trouv as select item from player_items i join item_types t on t.code = i.item
   where player_id = pg_temp.j(1) and t.kind = 'trouvaille';
 grant select on trouv to public;
+update profiles set ecus = 0 where id = pg_temp.j(1);  -- sans les écus des succès
 select is(objet_vendre((select item from trouv), 1), 30, 'revendre une trouvaille rapporte 30 écus');
 select throws_ok($$ select objet_vendre((select item from trouv), 1) $$, 'P0001', 'Pas assez de cet objet',
   'on ne revend pas ce qu''on n''a plus');
