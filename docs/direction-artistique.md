@@ -1,4 +1,4 @@
-# Direction artistique (proposition v1)
+# Direction artistique (low-poly, validée le 2026-12-05)
 
 Planche et maquette : voir les rendus dans `client/assets/generes/`.
 
@@ -33,7 +33,10 @@ Chaque asset est une fonction Python (formes simples, graine aléatoire fixe) : 
 retoucher avec Claude Code, et régénérer tout le jeu d'un coup. Les fichiers .blend faits à la main
 vont dans `assets-src/` (Git LFS) et sont exportés au même format.
 
-## À améliorer (v2)
-- Arbres coupés au bord de certaines tuiles forêt, gisement forêt trop gros.
-- Lingot de fer peu lisible.
+## Intégration dans le jeu
+L'écran du camp affiche les tuiles sur la carte (variante stable par case), les icônes des ressources
+et des bâtiments. Entre 20 h et 6 h (heure du téléphone), la carte est teintée de nuit.
+
+## À faire
+- Icônes manquantes : planche, corde, tissu, ration.
 - Créatures, chantiers restants (pieux, fosse, herse, mur, établi, cuisine), personnages des 5 rôles.

@@ -89,6 +89,13 @@ Manger consomme une ration en priorité, sinon des vivres.
 Au camp, 2 PA, une fois par nuit. La défense des gardes vivants s'ajoute à celle du camp
 (et subit aussi la réduction si la porte est ouverte).
 
+## Fureur des morts (migration `20261205180000_fureur_des_morts.sql`)
+Chaque joueur mort depuis le début de l'expédition (soif, dehors, attaque) ajoute +25 % à la force de
+base de toutes les attaques suivantes : 1 mort = ×1,25, 2 morts = ×1,5, 4 morts = ×2.
+Les morts de la nuit (soif, dehors) comptent déjà pour l'attaque de cette même nuit.
+Les joueurs renvoyés pour inactivité ne comptent pas. La tour de guet annonce la force réelle.
+Réglage : `death_attack_bonus` dans la table `balance`.
+
 ## Nuit, compléments
 - Avant tout : un joueur sans aucune action depuis 2 jours est renvoyé, sans récompense.
 - Après les morts : le sac de chaque joueur mort ou renvoyé est versé à la réserve.

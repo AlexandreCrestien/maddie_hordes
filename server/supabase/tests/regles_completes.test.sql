@@ -14,7 +14,8 @@ insert into auth.users (id)
 select ('00000000-0000-0000-0000-0000000000' || lpad(i::text, 2, '0'))::uuid
 from generate_series(1, 8) i;
 insert into profiles (id, pseudo)
-select id, 'joueur_' || right(id::text, 2) from auth.users;
+select id, 'joueur_' || right(id::text, 2) from auth.users
+where id::text like '00000000-0000-0000-0000-0000000000%';
 
 -- Expédition A : un joueur par rôle, tous au camp.
 insert into expeditions (id, zone, status, day, defense, gate_open, started_at)

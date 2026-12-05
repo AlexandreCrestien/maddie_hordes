@@ -52,6 +52,7 @@ func _play(email: String) -> void:
 
 	await camp._act("action_chantier", {"p_code": "palissade", "p_pa": 1})
 	_check(camp._message.text == "Chantier : 2/4.", "chantier palissade (bâtisseur) : " + camp._message.text)
+	_check(camp._map.get_child(40).icon != null, "la case du camp a sa tuile")
 	await camp._act("action_deplacer", {"p_dx": 1, "p_dy": 0})
 	_check(camp._header.text.contains("en (1, 0)"), "déplacement affiché")
 	await camp._act("action_fouiller", {})

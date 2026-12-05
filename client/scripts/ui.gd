@@ -61,9 +61,17 @@ static func input(placeholder: String, secret: bool = false) -> LineEdit:
 	return e
 
 
-## Une ligne « texte ... bouton ».
-static func row(text: String, button_text: String = "", on_pressed: Callable = Callable()) -> HBoxContainer:
+## Une ligne « [icône] texte ... bouton ».
+static func row(text: String, button_text: String = "", on_pressed: Callable = Callable(),
+		icon: Texture2D = null) -> HBoxContainer:
 	var h := HBoxContainer.new()
+	if icon != null:
+		var pic := TextureRect.new()
+		pic.texture = icon
+		pic.custom_minimum_size = Vector2(56, 56)
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		h.add_child(pic)
 	var l := label(text)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(l)
@@ -83,3 +91,9 @@ static func clear(node: Node) -> void:
 ## « minerai_rare » devient « minerai rare ».
 static func nice(resource: String) -> String:
 	return resource.replace("_", " ")
+
+
+## Texture d'un asset généré (res://assets/generes/<dossier>/<nom>.png), ou null s'il n'existe pas.
+static func asset(folder: String, asset_name: String) -> Texture2D:
+	var path := "res://assets/generes/%s/%s.png" % [folder, asset_name]
+	return load(path) if ResourceLoader.exists(path) else null

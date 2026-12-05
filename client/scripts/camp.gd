@@ -10,6 +10,8 @@ const ROLE_NAMES := {
 	"garde": "Garde", "intendant": "Intendant",
 }
 const ZONE_NAMES := {"foret": "Forêt ancienne", "mine": "Mine abandonnée"}
+## Couleur de la carte la nuit (de 20 h à 6 h, heure du téléphone).
+const NIGHT_TINT := Color(0.55, 0.6, 0.95)
 const DEATH_CAUSES := {"soif": "de soif", "dehors": "dehors, la nuit", "attaque": "pendant l'attaque"}
 
 var _exp: Dictionary = {}
@@ -46,11 +48,11 @@ func _ready() -> void:
 	col.add_child(_message)
 
 	col.add_child(UI.section("Carte"))
-	col.add_child(UI.label("Touche une case voisine pour t'y déplacer. C : camp, G : gisement.", 20))
+	col.add_child(UI.label("Touche une case voisine pour t'y déplacer. ● : toi.", 20))
 	_map = GridContainer.new()
 	_map.columns = MAP_RADIUS * 2 + 1
-	_map.add_theme_constant_override("h_separation", 4)
-	_map.add_theme_constant_override("v_separation", 4)
+	_map.add_theme_constant_override("h_separation", 2)
+	_map.add_theme_constant_override("v_separation", 2)
 	col.add_child(_map)
 
 	col.add_child(UI.section("Actions"))
@@ -158,29 +160,43 @@ func _render() -> void:
 
 func _render_map() -> void:
 	UI.clear(_map)
-	var me_pos := Vector2i(int(_me.get("pos_x", 0)), int(_me.get("pos_y", 0)))
+	var zone: String = _exp["zone"]
+	var me_pos := _my_pos()
 	var deposit := Vector2i(int(_exp["deposit_x"]), int(_exp["deposit_y"]))
+	var hour: int = Time.get_datetime_dict_from_system()["hour"]
+	_map.modulate = NIGHT_TINT if hour >= 20 or hour < 6 else Color.WHITE
 	for y in range(-MAP_RADIUS, MAP_RADIUS + 1):
 		for x in range(-MAP_RADIUS, MAP_RADIUS + 1):
 			var pos := Vector2i(x, y)
 			var b := Button.new()
 			b.custom_minimum_size = Vector2(TILE_SIZE, TILE_SIZE)
-			b.add_theme_font_size_override("font_size", 22)
-			var text := ""
+			b.add_theme_font_size_override("font_size", 30)
+			b.expand_icon = true
+			for state: String in ["normal", "hover", "pressed", "focus", "disabled"]:
+				b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			var tile_name: String
 			if pos == Vector2i.ZERO:
-				text = "C"
+				tile_name = "camp"
 			elif pos == deposit:
-				text = "G"
+				tile_name = "gisement_" + zone
+			else:
+				# Variante stable pour chaque case, pour éviter l'effet papier peint.
+				# Le sol nu (variantes 2 et 3) est plus fréquent que la tuile détaillée.
+				var variant := posmod((x * 73856093) ^ (y * 19349663), 5)
+				tile_name = zone if variant == 0 else "%s_%d" % [zone, 2 + variant % 2]
+			b.icon = UI.asset("tuiles", tile_name)
 			if pos == me_pos and not _me.is_empty():
-				text += "●"
-			b.text = text
+				b.text = "●"
+				b.add_theme_color_override("font_color", Color(1, 0.85, 0.3))
 			if _tiles.get(pos, 1) == 0:
-				b.modulate = Color(0.55, 0.55, 0.55)
+				b.self_modulate = Color(0.5, 0.5, 0.5)
 			var delta := pos - me_pos
 			if abs(delta.x) + abs(delta.y) == 1:
 				b.pressed.connect(_act.bind("action_deplacer", {"p_dx": delta.x, "p_dy": delta.y}))
-			else:
-				b.disabled = pos != me_pos
+			elif pos != me_pos:
+				b.focus_mode = Control.FOCUS_NONE
+				b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			_map.add_child(b)
 
 
@@ -218,9 +234,10 @@ func _render_bag() -> void:
 		var text := "%s × %d" % [UI.nice(item["resource"]), qty]
 		if _at_camp():
 			_bag_box.add_child(UI.row(text, "Déposer",
-				_act.bind("action_deposer", {"p_resource": item["resource"], "p_qty": qty})))
+				_act.bind("action_deposer", {"p_resource": item["resource"], "p_qty": qty}),
+				UI.asset("icones", item["resource"])))
 		else:
-			_bag_box.add_child(UI.label(text))
+			_bag_box.add_child(UI.row(text, "", Callable(), UI.asset("icones", item["resource"])))
 
 
 func _render_stock() -> void:
@@ -231,9 +248,10 @@ func _render_stock() -> void:
 		var text := "%s × %d" % [UI.nice(item["resource"]), item["quantity"]]
 		if _at_camp():
 			_stock_box.add_child(UI.row(text, "Prendre 1",
-				_act.bind("action_prendre", {"p_resource": item["resource"], "p_qty": 1})))
+				_act.bind("action_prendre", {"p_resource": item["resource"], "p_qty": 1}),
+				UI.asset("icones", item["resource"])))
 		else:
-			_stock_box.add_child(UI.label(text))
+			_stock_box.add_child(UI.row(text, "", Callable(), UI.asset("icones", item["resource"])))
 
 
 func _render_buildings() -> void:
@@ -243,7 +261,7 @@ func _render_buildings() -> void:
 		var b: Dictionary = _buildings.get(code, {})
 		var defense := " (+%d déf.)" % t["defense"] if int(t["defense"]) > 0 else ""
 		if not b.is_empty() and b["built"]:
-			_build_box.add_child(UI.label("✓ %s%s" % [t["nom"], defense]))
+			_build_box.add_child(UI.row("✓ %s%s" % [t["nom"], defense], "", Callable(), UI.asset("batiments", code)))
 			continue
 		var progress := "%d/%d" % [b.get("progress", 0), t["ap_required"]]
 		var detail := "lancé" if not b.is_empty() else "coût : " + _cost_text(t["cost"])
@@ -251,7 +269,7 @@ func _render_buildings() -> void:
 			_build_box.add_child(UI.label("%s%s · après : %s" % [t["nom"], defense, t["requires"]]))
 		elif _at_camp():
 			_build_box.add_child(UI.row("%s%s · %s · %s" % [t["nom"], defense, progress, detail], "+1 PA",
-				_act.bind("action_chantier", {"p_code": code, "p_pa": 1})))
+				_act.bind("action_chantier", {"p_code": code, "p_pa": 1}), UI.asset("batiments", code)))
 		else:
 			_build_box.add_child(UI.label("%s%s · %s · %s" % [t["nom"], defense, progress, detail]))
 
@@ -301,8 +319,11 @@ func _journal_text(j: Dictionary) -> String:
 			return "%s est renvoyé pour inactivité" % who
 		"attaque":
 			var deaths := int(d.get("morts_soif", 0)) + int(d.get("morts_dehors", 0)) + int(d.get("morts_attaque", 0))
-			return "Attaque de %d contre une défense de %d. Morts : %d. Survivants : %d" % [
-				d.get("attaque", 0), d.get("defense", 0), deaths, d.get("survivants", 0)]
+			var fury := int(d.get("morts_cumules", 0))
+			return "Attaque de %d contre une défense de %d%s. Morts : %d. Survivants : %d" % [
+				d.get("attaque", 0), d.get("defense", 0),
+				" (fureur de %d mort%s)" % [fury, "s" if fury > 1 else ""] if fury > 0 else "",
+				deaths, d.get("survivants", 0)]
 		"depot":
 			return "%s dépose %d %s" % [who, d.get("quantite", 0), UI.nice(d.get("ressource", ""))]
 		"retrait":

@@ -179,7 +179,7 @@ def tree(loc, rng, magic=False, scale=1.0):
 def tuile_foret(rng):
     ground("herbe", rng)
     for _ in range(4):
-        tree((rng.uniform(-0.65, 0.65), rng.uniform(-0.65, 0.65), 0), rng, scale=rng.uniform(0.7, 1.0))
+        tree((rng.uniform(-0.55, 0.55), rng.uniform(-0.6, 0.15), 0), rng, scale=rng.uniform(0.6, 0.85))
     for _ in range(3):
         rock((rng.uniform(-0.8, 0.8), rng.uniform(-0.8, 0.8), 0.03), 0.07, "roche", rng)
 
@@ -205,7 +205,7 @@ def tuile_mine_variante(rng):
 def tuile_foret_clairsemee(rng):
     ground("herbe", rng)
     for _ in range(rng.randint(1, 2)):
-        tree((rng.uniform(-0.6, 0.6), rng.uniform(-0.6, 0.6), 0), rng, scale=rng.uniform(0.6, 0.9))
+        tree((rng.uniform(-0.5, 0.5), rng.uniform(-0.55, 0.15), 0), rng, scale=rng.uniform(0.55, 0.8))
     for _ in range(5):
         rock((rng.uniform(-0.8, 0.8), rng.uniform(-0.8, 0.8), 0.03), rng.uniform(0.05, 0.1), "roche", rng)
 
@@ -236,7 +236,7 @@ def tuile_gisement_mine(rng):
 
 def tuile_gisement_foret(rng):
     ground("herbe", rng)
-    tree((0, 0, 0), rng, magic=True, scale=1.25)
+    tree((0, -0.2, 0), rng, magic=True, scale=0.95)
     for _ in range(4):
         rock((rng.uniform(-0.8, 0.8), rng.uniform(-0.8, 0.8), 0.03), 0.08, "roche", rng)
 
@@ -286,11 +286,16 @@ def icone_pierre(rng):
 
 
 def icone_fer(rng):
-    for z, rz in [(0.1, 0.0), (0.3, 0.25)]:
-        bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.45, radius2=0.32, depth=0.18,
-                                        location=(0, 0, z), rotation=(0, 0, math.pi / 4 + rz))
+    """Pile de trois lingots."""
+    for (x, z, rz) in [(-0.24, 0.1, 0.0), (0.24, 0.1, 0.0), (0.0, 0.3, 0.08)]:
+        bpy.ops.mesh.primitive_cube_add(location=(x, 0, z), rotation=(0, 0, rz))
         o = bpy.context.object
-        o.scale = (1.0, 0.55, 1.0)
+        o.scale = (0.22, 0.42, 0.09)
+        # Dessus plus petit que le dessous : forme de lingot
+        for v in o.data.vertices:
+            if v.co.z > 0:
+                v.co.x *= 0.75
+                v.co.y *= 0.85
         finish(o, "fer")
 
 
