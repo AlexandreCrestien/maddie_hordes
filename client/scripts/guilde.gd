@@ -22,6 +22,8 @@ var _col: VBoxContainer
 var _message: Label
 var _body: VBoxContainer
 var _busy := false
+var _chat_box: VBoxContainer
+var _chat_timer: Timer
 
 
 func _ready() -> void:
@@ -35,6 +37,11 @@ func _ready() -> void:
 	_col.add_child(_body)
 	_col.add_child(UI.button("Actualiser", refresh))
 	_col.add_child(UI.button("Retour aux expéditions", _back))
+	_chat_timer = Timer.new()
+	_chat_timer.wait_time = 10.0
+	_chat_timer.timeout.connect(_refresh_chat)
+	add_child(_chat_timer)
+	Supabase.call_rpc("je_suis_la")
 	await refresh()
 
 
@@ -50,10 +57,14 @@ func refresh() -> void:
 		if s["ok"]:
 			_suivi = s["data"]
 	UI.clear(_body)
+	_chat_box = null
 	if _info.get("guilde") == null:
+		_chat_timer.stop()
 		_render_without_guild()
 	else:
 		_render_guild()
+		_chat_timer.start()
+		await _refresh_chat()
 
 
 # --- Sans guilde ----------------------------------------------------------------
@@ -83,7 +94,7 @@ func _render_without_guild() -> void:
 	if guilds.is_empty():
 		_body.add_child(UI.label("Aucune guilde pour le moment."))
 	for g: Dictionary in guilds:
-		var text := "%s [%s] · %d membres" % [g["nom"], g["tag"], g["membres"]]
+		var text := "%s [%s] · %d membres · %d de réputation" % [g["nom"], g["tag"], g["membres"], g.get("reputation", 0)]
 		if g["id"] in asked:
 			_body.add_child(UI.label(text + " · demande envoyée"))
 		else:
@@ -98,8 +109,8 @@ func _render_guild() -> void:
 	var officer := rank in ["chef", "officier"]
 	var members: Array = _info.get("membres", [])
 	_body.add_child(UI.section("%s [%s]" % [g["nom"], g["tag"]]))
-	_body.add_child(UI.label("Ton rang : %s · %d/%d membres · Quartier général niveau %d" % [
-		RANK_NAMES.get(rank, rank), members.size(), int(g["taille_max"]), int(g["niveau_qg"])]))
+	_body.add_child(UI.label("Ton rang : %s · %d/%d membres · Réputation %d" % [
+		RANK_NAMES.get(rank, rank), members.size(), int(g["taille_max"]), int(g.get("reputation", 0))]))
 	if str(g["motd"]) != "":
 		_body.add_child(UI.label("« %s »" % g["motd"]))
 	if rank == "chef":
@@ -110,6 +121,8 @@ func _render_guild() -> void:
 			_call("guilde_message_du_jour", {"p_text": motd_in.text})))
 
 	_render_tracking()
+	_render_chat()
+	_render_hq(rank)
 	if officer:
 		_render_launch()
 	_render_members(rank)
@@ -175,7 +188,7 @@ func _render_launch() -> void:
 	var days := _option(DURATIONS.map(func(d: int) -> String: return "%d jours" % d))
 	var size := SpinBox.new()
 	size.min_value = 10
-	size.max_value = 15
+	size.max_value = int(_info.get("qg", {}).get("max_joueurs", 15))
 	size.value = 12
 	size.suffix = "joueurs"
 	size.custom_minimum_size = Vector2(0, UI.BUTTON_HEIGHT)
@@ -187,6 +200,60 @@ func _render_launch() -> void:
 	_body.add_child(UI.button("Lancer les inscriptions", func() -> void:
 		_call("guilde_lancer_expedition", {"p_zone": ZONES[zone.selected],
 			"p_max_days": DURATIONS[days.selected], "p_max_players": int(size.value)})))
+
+
+func _render_chat() -> void:
+	_body.add_child(UI.section("Chat de guilde"))
+	_chat_box = VBoxContainer.new()
+	_body.add_child(_chat_box)
+	var line := HBoxContainer.new()
+	var msg_in := UI.input("Écrire à la guilde")
+	msg_in.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(msg_in)
+	var send := func() -> void:
+		if msg_in.text.strip_edges() == "":
+			return
+		var r := await Supabase.call_rpc("guilde_ecrire", {"p_text": msg_in.text})
+		if r["ok"]:
+			msg_in.text = ""
+		else:
+			_message.text = r["error"]
+		await _refresh_chat()
+	msg_in.text_submitted.connect(func(_t: String) -> void: send.call())
+	var b := UI.button("Envoyer", send)
+	b.custom_minimum_size = Vector2(150, UI.BUTTON_HEIGHT)
+	line.add_child(b)
+	_body.add_child(line)
+
+
+func _refresh_chat() -> void:
+	if _chat_box == null:
+		return
+	var r := await Supabase.call_rpc("guilde_chat")
+	if not r["ok"] or _chat_box == null or not is_instance_valid(_chat_box):
+		return
+	UI.clear(_chat_box)
+	var msgs: Array = r["data"]
+	if msgs.is_empty():
+		_chat_box.add_child(UI.label("Aucun message.", 22))
+	for m: Dictionary in msgs.slice(maxi(msgs.size() - 8, 0)):
+		var l := UI.label("%s %s : %s" % [_when(m["quand"]).substr(11), m.get("joueur", "?"), m["texte"]], 22)
+		_chat_box.add_child(l)
+
+
+func _render_hq(rank: String) -> void:
+	var qg: Dictionary = _info.get("qg", {})
+	var level := int(_info["guilde"]["niveau_qg"])
+	_body.add_child(UI.section("Quartier général · niveau %d/5" % level))
+	_body.add_child(UI.label(str(qg.get("actuel", "")), 22))
+	var next: Variant = qg.get("suivant")
+	if next is Dictionary:
+		_body.add_child(UI.label("Niveau %d : %s. Coût : %d ressources rares (%d en banque)." % [
+			next["niveau"], next["description"], next["cout"], qg.get("rare_en_banque", 0)], 22))
+		if rank == "chef":
+			_body.add_child(UI.button("Améliorer le quartier général", _call.bind("guilde_ameliorer_qg", {})))
+	else:
+		_body.add_child(UI.label("Niveau maximum atteint.", 22))
 
 
 func _render_members(rank: String) -> void:
@@ -275,6 +342,12 @@ func _journal_text(j: Dictionary) -> String:
 			var n := int(d.get("survivants", 0))
 			return "Une expédition rentre au jour %d avec %d survivant%s. Banque : %s" % [
 				d.get("jour", 0), n, "s" if n > 1 else "", ", ".join(parts) if not parts.is_empty() else "rien"]
+		"qg":
+			return "%s améliore le quartier général au niveau %d" % [who, d.get("niveau", 0)]
+		"succession":
+			return "%s devient chef, l'ancien chef était absent" % who
+		"reputation":
+			return "La guilde gagne %d de réputation" % d.get("points", 0)
 		"expedition_perdue":
 			return "Une expédition est anéantie au jour %d. Tout est perdu." % d.get("jour", 0)
 	return j["type"]

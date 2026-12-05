@@ -98,3 +98,23 @@ func _guild(email: String, pseudo: String) -> void:
 	_check(all.contains("Les Veilleurs du Gouffre [VGF]"), "écran de guilde : nom et tag")
 	_check(all.contains("Ton rang : Chef"), "écran de guilde : rang")
 	_check(all.contains("1/12 inscrits"), "écran de guilde : suivi de l'expédition")
+	r = await Supabase.call_rpc("guilde_ecrire", {"p_text": "On part à minuit !"})
+	_check(r["ok"], "message dans le chat de guilde " + str(r["error"]))
+	await screen.refresh()
+	texts.clear()
+	for n in screen.find_children("*", "Label", true, false):
+		texts.append((n as Label).text)
+	all = "\n".join(texts)
+	_check(all.contains("On part à minuit !"), "chat affiché")
+	_check(all.contains("Quartier général · niveau 1/5"), "quartier général affiché")
+	screen.queue_free()
+
+	var ranking: Control = load("res://scenes/classement.tscn").instantiate()
+	add_child(ranking)
+	await ranking.refresh()
+	_check(ranking._list.get_child_count() >= 1 and (ranking._list.get_child(0) as Label).text.contains("[VGF]"),
+		"classement des guildes")
+	var chest: Control = load("res://scenes/coffre.tscn").instantiate()
+	add_child(chest)
+	await chest.refresh()
+	_check((chest._body.get_child(0) as Label).text == "0 écus", "coffre affiché")

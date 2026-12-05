@@ -128,8 +128,30 @@ Il garde toute l'expérience gagnée, proportionnelle aux jours survécus. Inact
 - **Banque** : à la fin d'une expédition de guilde (retraite ou fin des jours), toutes les ressources du camp
   et des sacs des survivants vont à la banque. Personne ne peut les retirer ; chef et officiers les
   dépenseront (quartier général, provisions, phase 2). Expédition anéantie : tout est perdu.
-- **Objets de joueur** (trouvailles rares, trophées, équipement, échangeables et revendables) : à venir.
 - **Suivi** (`guilde_suivi`) : pour chaque expédition de la guilde, statut, jour, prochaine attaque,
   vivants, morts, ressource rare au camp, votes de retraite, et pour chacun rôle, vivant, a agi, au camp.
-- **Phase 2** : quartier général (niveaux, coûts), succession automatique du chef après 7 jours d'absence,
-  chat de guilde, réputation et classement, objets de joueur et échanges.
+
+## Guildes, phase 2 (migration `20261205200000_guildes_phase_2.sql`)
+- **Quartier général** (table `hq_levels`), amélioré par le chef avec la ressource rare de la banque
+  (bois de cœur et minerai rare confondus, on puise d'abord dans la plus abondante) :
+
+  | Niveau | Coût | Débloque |
+  | --- | --- | --- |
+  | 1 | 0 | 30 membres, une expédition à la fois, 15 joueurs |
+  | 2 | 50 | 40 membres, provisions de départ : jusqu'à 10 vivres et 10 eau pris dans la banque |
+  | 3 | 150 | 50 membres, deux expéditions en même temps, jusqu'à 20 joueurs |
+  | 4 | 300 | 60 membres, palissade déjà montée au départ |
+  | 5 | 600 | 70 membres, bannière de guilde : +5 de défense au départ |
+
+  Les nouvelles zones prévues aux niveaux 4 et 5 restent à définir.
+- **Succession** : un chef sans connexion depuis 7 jours (`chef_absence_days`, présence mise à jour par
+  `je_suis_la`) est remplacé à minuit par l'officier le plus ancien, à défaut le membre le plus ancien.
+- **Chat de guilde** : 300 caractères par message, 50 derniers messages ; le client actualise toutes
+  les 10 s (la table est publiée pour Supabase Realtime, à brancher plus tard).
+- **Réputation** à la fin de chaque expédition de guilde avec survivants : 10 par jour tenu + 1 par ressource
+  rare rapportée + 50 si personne n'est mort. Classement : réputation des 7 derniers jours, puis totale.
+- **Objets de joueur** (coffre personnel, table `player_items`) : chaque survivant d'une expédition (de guilde
+  ou non) reçoit un trophée de la zone par tranche commencée de 5 jours, et une trouvaille rare s'il a tenu
+  jusqu'au bout. Les objets se revendent au marchand contre des écus (`objet_vendre`) ou s'échangent avec
+  n'importe quel joueur : un objet contre un objet et/ou des écus, tout est vérifié et échangé d'un coup à
+  l'acceptation (`echange_proposer`, `echange_repondre`, `echange_annuler`).

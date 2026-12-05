@@ -115,7 +115,7 @@ grant select on e to public;
 select ok((select signup_ends_at >= now() + interval '24 hours' and signup_ends_at < now() + interval '48 hours'
            from expeditions where id = (select id from e)), 'inscriptions de 24 à 48 h, jusqu''à minuit');
 select throws_ok($$ select guilde_lancer_expedition('foret', 7, 10) $$, 'P0001',
-  'Votre guilde a déjà une expédition en cours', 'une seule expédition de guilde à la fois');
+  'Votre guilde a déjà le maximum d''expéditions en cours', 'une seule expédition de guilde à la fois');
 
 -- Inscriptions : 1 à 4 de la guilde, 8 en renfort
 select pg_temp.en_tant_que(pg_temp.j(i)::text), action_rejoindre((select id from e), 'garde')

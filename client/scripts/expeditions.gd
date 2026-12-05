@@ -22,8 +22,12 @@ func _ready() -> void:
 	_list.add_theme_constant_override("separation", 14)
 	col.add_child(_list)
 	col.add_child(UI.button("Ma guilde", _guild))
+	col.add_child(UI.button("Mon coffre", func() -> void: get_tree().change_scene_to_file("res://scenes/coffre.tscn")))
+	col.add_child(UI.button("Classement des guildes",
+		func() -> void: get_tree().change_scene_to_file("res://scenes/classement.tscn")))
 	col.add_child(UI.button("Actualiser", refresh))
 	col.add_child(UI.button("Se déconnecter", _on_sign_out))
+	Supabase.call_rpc("je_suis_la")
 	await refresh()
 
 
