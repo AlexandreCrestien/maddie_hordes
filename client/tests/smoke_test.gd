@@ -2,7 +2,8 @@ extends Node
 ## Test de bout en bout contre une base Supabase locale (voir README).
 ## Phase « join » : crée un compte, un profil, rejoint la mine.
 ## Phase « play » : se reconnecte, ouvre l'écran du camp et joue quelques actions.
-## Lancer : godot --headless --path client res://tests/smoke_test.tscn -- join|play <email>
+## Phase « guilde » : crée un compte, fonde une guilde, lance une expédition, s'y inscrit, ouvre l'écran de guilde.
+## Lancer : godot --headless --path client res://tests/smoke_test.tscn -- join|play|guilde <email> [pseudo]
 
 const MINE := "11111111-1111-1111-1111-111111111111"
 
@@ -15,6 +16,8 @@ func _ready() -> void:
 	var email: String = args[1] if args.size() > 1 else "test@maddie.local"
 	if phase == "join":
 		await _join(email)
+	elif phase == "guilde":
+		await _guild(email, args[2] if args.size() > 2 else "Chef")
 	else:
 		await _play(email)
 	print("RESULTAT: ", "ECHEC (%d)" % _failures if _failures > 0 else "OK")
@@ -66,3 +69,32 @@ func _play(email: String) -> void:
 	_check(camp._journal_box.get_child_count() >= 3, "journal affiché (%d lignes)" % camp._journal_box.get_child_count())
 	for line in camp._journal_box.get_children():
 		print("     journal : ", (line as Label).text)
+
+
+func _guild(email: String, pseudo: String) -> void:
+	var r := await Supabase.sign_up(email, "motdepasse123")
+	_check(r["ok"], "création du compte " + str(r["error"]))
+	r = await Supabase.insert_row("profiles", {"id": Supabase.user_id, "pseudo": pseudo})
+	_check(r["ok"], "création du profil " + str(r["error"]))
+	r = await Supabase.call_rpc("guilde_creer", {"p_name": "Les Veilleurs du Gouffre", "p_tag": "vgf"})
+	_check(r["ok"], "création de la guilde " + str(r["error"]))
+	r = await Supabase.call_rpc("guilde_message_du_jour", {"p_text": "Départ à minuit, prenez de l'eau."})
+	_check(r["ok"], "message du jour " + str(r["error"]))
+	r = await Supabase.call_rpc("guilde_lancer_expedition", {"p_zone": "mine", "p_max_days": 15, "p_max_players": 12})
+	_check(r["ok"], "lancement d'une expédition de guilde " + str(r["error"]))
+	var exp_id: String = str(r["data"])
+	r = await Supabase.call_rpc("action_rejoindre", {"p_expedition_id": exp_id, "p_role": "garde"})
+	_check(r["ok"], "inscription à l'expédition de guilde " + str(r["error"]))
+	r = await Supabase.call_rpc("guilde_suivi")
+	_check(r["ok"] and (r["data"] as Array).size() == 1, "suivi des expéditions")
+
+	var screen: Control = load("res://scenes/guilde.tscn").instantiate()
+	add_child(screen)
+	await screen.refresh()
+	var texts: PackedStringArray = []
+	for n in screen.find_children("*", "Label", true, false):
+		texts.append((n as Label).text)
+	var all := "\n".join(texts)
+	_check(all.contains("Les Veilleurs du Gouffre [VGF]"), "écran de guilde : nom et tag")
+	_check(all.contains("Ton rang : Chef"), "écran de guilde : rang")
+	_check(all.contains("1/12 inscrits"), "écran de guilde : suivi de l'expédition")

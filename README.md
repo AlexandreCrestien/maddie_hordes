@@ -28,6 +28,7 @@ Pour en lancer une après inscription des joueurs, dans le SQL editor ou psql :
 - Bout en bout (base locale réinitialisée) :
   `godot --headless --path client res://tests/smoke_test.tscn -- join test@maddie.local`,
   puis `start_expedition` sur la mine, puis la même commande avec `play` au lieu de `join`.
+  Guildes : `... smoke_test.tscn -- guilde chef@maddie.local Aldric` (fonde une guilde, lance et suit une expédition).
 
 ## Claude Code
 - `CLAUDE.md` à la racine, plus un dans `client/` et `server/`.

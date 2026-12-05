@@ -108,3 +108,28 @@ Réglage : `death_attack_bonus` dans la table `balance`.
 ## Mort
 Le joueur quitte l'expédition, perd sa part du butin et les objets portés. Son sac reste récupérable.
 Il garde toute l'expérience gagnée, proportionnelle aux jours survécus. Inactif 2 jours : renvoyé sans récompense.
+
+## Guildes, phase 1 (migration `20261205190000_guildes.sql`, validé avec Rose le 2026-12-05)
+- **La guilde passe avant le joueur.** Un joueur n'est que dans une guilde. Il crée une guilde (nom unique,
+  tag de 3 ou 4 lettres) et en devient chef, ou y entre par demande acceptée par un officier, ou par invitation.
+  Après un départ ou une exclusion : 24 h avant d'entrer dans une autre guilde (`guild_leave_cooldown_hours`).
+- **Taille** : 30 membres (`guild_base_size`), +10 par niveau de quartier général jusqu'à 70 (phase 2).
+- **Rangs** : chef (promouvoir, transmettre, message du jour, exclure tout le monde), officier (accepter,
+  inviter, exclure un membre, lancer une expédition), membre. Le chef ne part pas sans nommer un successeur ;
+  seul, il dissout la guilde.
+- **Expéditions de guilde** : un officier choisit zone, durée (7, 15, 30 jours) et taille (10 à 15).
+  Inscriptions jusqu'au premier minuit (Paris) au moins 24 h plus tard (`guild_signup_hours`) ; départ si
+  au moins 5 inscrits (`guild_min_players`), sinon annulée. Une expédition de guilde active à la fois
+  (`guild_active_expeditions`). Les joueurs d'une autre guilde ou sans guilde y viennent en renfort.
+- **Limite par joueur** : 3 expéditions actives (`player_max_expeditions`), dont une seule de guilde
+  (`player_max_guild_expeditions`). Les expéditions ouvertes permettent de jouer sans la guilde.
+- **Retraite** : chaque vivant vote (`action_retraite`). À minuit, si plus de la moitié des vivants a voté,
+  l'expédition rentre avant l'attaque. Les votes repartent à zéro chaque matin.
+- **Banque** : à la fin d'une expédition de guilde (retraite ou fin des jours), toutes les ressources du camp
+  et des sacs des survivants vont à la banque. Personne ne peut les retirer ; chef et officiers les
+  dépenseront (quartier général, provisions, phase 2). Expédition anéantie : tout est perdu.
+- **Objets de joueur** (trouvailles rares, trophées, équipement, échangeables et revendables) : à venir.
+- **Suivi** (`guilde_suivi`) : pour chaque expédition de la guilde, statut, jour, prochaine attaque,
+  vivants, morts, ressource rare au camp, votes de retraite, et pour chacun rôle, vivant, a agi, au camp.
+- **Phase 2** : quartier général (niveaux, coûts), succession automatique du chef après 7 jours d'absence,
+  chat de guilde, réputation et classement, objets de joueur et échanges.

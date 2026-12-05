@@ -18,6 +18,8 @@ const ZONE_CREATURES := {
 		["sylvain_corrompu", "Sylvain corrompu"]],
 	"mine": [["gobelin", "Gobelin"], ["kobold", "Kobold"], ["troll_des_cavernes", "Troll des cavernes"]],
 }
+const END_REASONS := {"retraite": "retraite, le butin rentre à la banque de guilde",
+	"rapatriement": "rapatriement", "aneantie": "camp anéanti"}
 const DEATH_CAUSES := {"soif": "de soif", "dehors": "dehors, la nuit", "attaque": "pendant l'attaque"}
 
 var _exp: Dictionary = {}
@@ -155,6 +157,10 @@ func _render() -> void:
 	else:
 		var where := "au camp" if _at_camp() else "en (%d, %d)" % [_me["pos_x"], _me["pos_y"]]
 		lines.append("%s · %d PA · %s" % [ROLE_NAMES.get(_me["role"], _me["role"]), _me["action_points"], where])
+		var votes := _members.filter(func(m: Dictionary) -> bool: return m["alive"] and m.get("retreat_vote", false)).size()
+		if votes > 0:
+			var alive := _members.filter(func(m: Dictionary) -> bool: return m["alive"]).size()
+			lines.append("Retraite : %d/%d pour (plus de la moitié = départ à minuit)" % [votes, alive])
 		lines.append("A mangé : %s · A bu : %s%s" % [
 			"oui" if _me["ate_today"] else "non", "oui" if _me["drank_today"] else "non",
 			" · De garde cette nuit" if _me["on_guard"] else ""])
@@ -247,6 +253,11 @@ func _render_actions() -> void:
 			_add_action("Ouvrir la porte", "action_porte", {"p_ouverte": true})
 	if _is_built("tour_de_guet"):
 		_add_action("Prévision de l'attaque", "prevision_attaque")
+	if not _me.is_empty() and _me["alive"] and _exp["status"] == "en_cours":
+		if _me.get("retreat_vote", false):
+			_add_action("Annuler mon vote de retraite", "action_retraite", {"p_vote": false})
+		else:
+			_add_action("Voter la retraite", "action_retraite", {"p_vote": true})
 
 
 func _add_action(text: String, function_name: String, params: Dictionary = {}) -> void:
@@ -374,8 +385,12 @@ func _journal_text(j: Dictionary) -> String:
 			return "%s monte la garde" % who
 		"depart":
 			return "Départ de l'expédition"
+		"retraite_pour":
+			return "%s vote la retraite" % who
+		"retraite_contre":
+			return "%s retire son vote de retraite" % who
 		"fin":
-			return "Fin de l'expédition : %s" % d.get("raison", "")
+			return "Fin de l'expédition : %s" % END_REASONS.get(d.get("raison", ""), d.get("raison", ""))
 	return "%s %s" % [j["kind"], JSON.stringify(d)]
 
 
@@ -408,6 +423,8 @@ func _result_text(function_name: String, r: Dictionary) -> String:
 			return "Fabriqué."
 		"prevision_attaque":
 			return "La tour de guet annonce une attaque de %d cette nuit." % d
+		"action_retraite":
+			return "Retraite : %d pour sur %d vivants." % [d["pour"], d["vivants"]]
 	return ""
 
 
