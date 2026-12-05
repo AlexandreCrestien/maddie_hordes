@@ -1,0 +1,20 @@
+# Godot
+client/.godot/
+client/android/build/
+*.apk
+*.aab
+*.keystore
+
+# Supabase
+server/supabase/.temp/
+server/supabase/.branches/
+.env
+.env.*
+
+# Système
+.DS_Store
+Thumbs.db
+
+# Blender
+*.blend1
+*.blend2

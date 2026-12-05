@@ -1,0 +1,10 @@
+* text=auto eol=lf
+
+# Fichiers sources lourds suivis avec Git LFS
+assets-src/**/*.blend filter=lfs diff=lfs merge=lfs -text
+assets-src/**/*.psd filter=lfs diff=lfs merge=lfs -text
+assets-src/**/*.kra filter=lfs diff=lfs merge=lfs -text
+*.png binary
+*.jpg binary
+*.ogg binary
+*.wav binary
