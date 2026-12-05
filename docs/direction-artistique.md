@@ -1,0 +1,39 @@
+# Direction artistique (proposition v1)
+
+Planche et maquette : voir les rendus dans `client/assets/generes/`.
+
+## Style
+- **Low-poly à facettes**, modélisé dans Blender et rendu en 2D (PNG transparents).
+- **Vue de dessus légèrement inclinée** (15° pour les tuiles, pour qu'elles se raccordent dans la grille ;
+  45 à 60° pour les bâtiments et icônes, pour lire leur silhouette). Caméra orthographique.
+- **Lumière de fin de jour** : soleil chaud venant du haut à gauche, ombres douces, ciel bleu-gris.
+- **Nuit** : même rendu teinté bleu-violet et assombri (appliqué dans Godot, pas d'asset en plus).
+  Seuls le feu, les cristaux et la magie restent lumineux : c'est ce qui guide l'œil la nuit.
+- Univers médiéval fantastique original : rien de repris d'un jeu existant.
+
+## Palette
+| Rôle | Couleur |
+| --- | --- |
+| Herbe / feuillage | #5f7a3a, #45592c, #3f6b3a, #6f9a45 |
+| Terre / bois | #8a6a45, #5e4a35, #6b4a2f, #a7774a |
+| Pierre / fer | #7d8088, #565a63, #9aa3ad |
+| Eau | #4d8fc4 |
+| Toiles | #d9c7a0, #a8442f |
+| Accents lumineux | feu #ff9a3c, cristal #7fd3ff, magie #4fb39a |
+
+## Règles de lisibilité mobile
+- Une tuile s'affiche vers 70 px : une seule idée par tuile, gros volumes, peu de petits détails.
+- Les éléments importants (camp, gisement) ont une couleur qui tranche avec le sol de la zone.
+- Les icônes de ressources ont chacune une couleur dominante différente.
+- Au moins 3 variantes par sol de zone pour éviter l'effet papier peint.
+
+## Pipeline
+`blender --background --factory-startup --python assets-src/blender/generer_assets.py -- client/assets/generes 256`
+Chaque asset est une fonction Python (formes simples, graine aléatoire fixe) : on peut en ajouter ou en
+retoucher avec Claude Code, et régénérer tout le jeu d'un coup. Les fichiers .blend faits à la main
+vont dans `assets-src/` (Git LFS) et sont exportés au même format.
+
+## À améliorer (v2)
+- Arbres coupés au bord de certaines tuiles forêt, gisement forêt trop gros.
+- Lingot de fer peu lisible.
+- Créatures, chantiers restants (pieux, fosse, herse, mur, établi, cuisine), personnages des 5 rôles.
