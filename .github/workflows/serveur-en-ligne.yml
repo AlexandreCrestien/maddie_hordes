@@ -1,0 +1,35 @@
+# Applique les migrations au projet Supabase hébergé à chaque fusion dans main.
+# Secrets à créer dans GitHub (Settings > Secrets and variables > Actions) :
+#   SUPABASE_ACCESS_TOKEN  jeton personnel (supabase.com > Account > Access Tokens)
+#   SUPABASE_PROJECT_ID    identifiant du projet (Project Settings > General > Project ID)
+#   SUPABASE_DB_PASSWORD   mot de passe de la base choisi à la création du projet
+# Sans ces secrets, le workflow ne fait rien.
+name: Serveur en ligne
+
+on:
+  push:
+    branches: [main]
+    paths: ["server/supabase/migrations/**"]
+  workflow_dispatch:
+
+jobs:
+  migrations:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Appliquer les migrations
+        if: ${{ env.SUPABASE_PROJECT_ID != '' }}
+        working-directory: server
+        run: |
+          supabase link --project-ref "$SUPABASE_PROJECT_ID" --password "$SUPABASE_DB_PASSWORD"
+          supabase db push --password "$SUPABASE_DB_PASSWORD"
+      - name: Secrets absents
+        if: ${{ env.SUPABASE_PROJECT_ID == '' }}
+        run: echo "Secrets Supabase non configurés : rien à faire."

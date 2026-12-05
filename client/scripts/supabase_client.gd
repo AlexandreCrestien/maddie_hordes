@@ -4,8 +4,10 @@ extends Node
 
 const CONFIG_PATH := "res://config.cfg"
 const SESSION_PATH := "user://session.cfg"
+## Serveur choisi dans le jeu (écran de connexion) : prioritaire sur config.cfg.
+const SERVER_PATH := "user://server.cfg"
 
-var url: String = "http://127.0.0.1:54321"
+var url: String = ""
 var anon_key: String = ""
 var access_token: String = ""
 var refresh_token: String = ""
@@ -21,7 +23,26 @@ func _ready() -> void:
 		anon_key = cfg.get_value("supabase", "anon_key", "")
 	else:
 		push_warning("client/config.cfg manquant : copier config.example.cfg et le remplir")
+	var saved := ConfigFile.new()
+	if saved.load(SERVER_PATH) == OK:
+		url = saved.get_value("supabase", "url", url)
+		anon_key = saved.get_value("supabase", "anon_key", anon_key)
 	_load_session()
+
+
+func has_server() -> bool:
+	return url != "" and anon_key != ""
+
+
+## Enregistre l'adresse du serveur et sa clé publique (anon) sur l'appareil.
+func set_server(new_url: String, new_key: String) -> void:
+	url = new_url.strip_edges().trim_suffix("/")
+	anon_key = new_key.strip_edges()
+	var saved := ConfigFile.new()
+	saved.set_value("supabase", "url", url)
+	saved.set_value("supabase", "anon_key", anon_key)
+	saved.save(SERVER_PATH)
+	sign_out()
 
 
 func is_logged_in() -> bool:

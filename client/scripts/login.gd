@@ -5,6 +5,9 @@ var _email: LineEdit
 var _password: LineEdit
 var _pseudo: LineEdit
 var _status: Label
+var _server_box: VBoxContainer
+var _server_url: LineEdit
+var _server_key: LineEdit
 
 
 func _ready() -> void:
@@ -21,10 +24,35 @@ func _ready() -> void:
 	col.add_child(UI.button("Créer un compte", _on_sign_up))
 	_status = UI.label("")
 	col.add_child(_status)
+	col.add_child(UI.button("Réglages du serveur", _toggle_server))
+	_server_box = VBoxContainer.new()
+	_server_box.add_theme_constant_override("separation", 12)
+	_server_url = UI.input("Adresse du serveur (https://….supabase.co)")
+	_server_url.text = Supabase.url
+	_server_key = UI.input("Clé publique (anon)")
+	_server_key.text = Supabase.anon_key
+	_server_box.add_child(_server_url)
+	_server_box.add_child(_server_key)
+	_server_box.add_child(UI.button("Enregistrer le serveur", _on_save_server))
+	_server_box.visible = not Supabase.has_server()
+	col.add_child(_server_box)
 
 	if Supabase.is_logged_in():
 		_status.text = "Reconnexion…"
 		await _after_login()
+
+
+func _toggle_server() -> void:
+	_server_box.visible = not _server_box.visible
+
+
+func _on_save_server() -> void:
+	if not _server_url.text.strip_edges().begins_with("http") or _server_key.text.strip_edges() == "":
+		_status.text = "Indique l'adresse (https://…) et la clé publique du serveur"
+		return
+	Supabase.set_server(_server_url.text, _server_key.text)
+	_server_box.visible = false
+	_status.text = "Serveur enregistré"
 
 
 func _on_sign_in() -> void:

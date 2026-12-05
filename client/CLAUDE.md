@@ -6,3 +6,6 @@
 - Le client ne calcule aucune règle de jeu : il appelle les fonctions Supabase (RPC) et affiche le résultat.
 - Ne jamais committer de clé de service Supabase : seule la clé publique (anon) peut aller dans le client.
 - Pour tester : lancer le projet via le MCP godot et lire les erreurs de la console.
+
+## Export Android
+Voir `docs/android.md`. Export : `$GODOT_PATH --headless --path client --export-debug Android ../build/maddie.apk`.

@@ -1,7 +1,9 @@
 # Godot
 client/.godot/
 client/android/build/
+build/
 *.apk
+*.idsig
 *.aab
 *.keystore
 
