@@ -43,7 +43,7 @@ select throws_ok($$ select action_chantier('aaaaaaaa-0000-0000-0000-000000000000
 select pg_temp.en_tant_que('00000000-0000-0000-0000-000000000005');
 select is(action_chantier('aaaaaaaa-0000-0000-0000-000000000000', 'palissade', 1),
   '{"progression": 1, "requis": 4, "termine": false, "pa": 5}'::jsonb, 'un joueur ordinaire avance d''1 par PA');
-select is((select quantity from camp_stock where resource = 'bois'), 17, 'lancer la palissade prend 3 bois à la réserve');
+select is((select quantity from camp_stock where expedition_id = 'aaaaaaaa-0000-0000-0000-000000000000' and resource = 'bois'), 17, 'lancer la palissade prend 3 bois à la réserve');
 
 select pg_temp.en_tant_que('00000000-0000-0000-0000-000000000001');
 select is(action_chantier('aaaaaaaa-0000-0000-0000-000000000000', 'palissade', 6),
@@ -53,7 +53,7 @@ select is((select defense from expeditions where id = 'aaaaaaaa-0000-0000-0000-0
   'la palissade terminée ajoute 10 de défense');
 select throws_ok($$ select action_chantier('aaaaaaaa-0000-0000-0000-000000000000', 'palissade', 1) $$,
   'P0001', 'Ce chantier est déjà terminé', 'pas de double construction');
-select is((select count(*)::int from journal where kind = 'construction'), 1, 'la construction est au journal');
+select is((select count(*)::int from journal where expedition_id = 'aaaaaaaa-0000-0000-0000-000000000000' and kind = 'construction'), 1, 'la construction est au journal');
 
 update expedition_members set pos_x = 1 where player_id = '00000000-0000-0000-0000-000000000001';
 select throws_ok($$ select action_chantier('aaaaaaaa-0000-0000-0000-000000000000', 'fosse', 1) $$,
@@ -72,8 +72,8 @@ select is((action_chantier('aaaaaaaa-0000-0000-0000-000000000000', 'etabli', 2)-
 select pg_temp.en_tant_que('00000000-0000-0000-0000-000000000003');
 select is(action_fabriquer('aaaaaaaa-0000-0000-0000-000000000000', 'planche'),
   '{"produit": "planche", "quantite": 1, "pa": 6}'::jsonb, 'l''artisan fabrique sans dépenser de PA');
-select is((select quantity from camp_stock where resource = 'planche'), 1, 'la planche va dans la réserve');
-select is((select quantity from camp_stock where resource = 'bois'), 12, 'la planche coûte 2 bois');
+select is((select quantity from camp_stock where expedition_id = 'aaaaaaaa-0000-0000-0000-000000000000' and resource = 'planche'), 1, 'la planche va dans la réserve');
+select is((select quantity from camp_stock where expedition_id = 'aaaaaaaa-0000-0000-0000-000000000000' and resource = 'bois'), 12, 'la planche coûte 2 bois');
 
 select pg_temp.en_tant_que('00000000-0000-0000-0000-000000000005');
 select is(action_fabriquer('aaaaaaaa-0000-0000-0000-000000000000', 'piege'),
@@ -131,12 +131,12 @@ values ('aaaaaaaa-0000-0000-0000-000000000000', 'tour_de_guet', 6, true),
 select is(prevision_attaque('aaaaaaaa-0000-0000-0000-000000000000'), 10, 'la tour annonce l''attaque de la nuit');
 
 -- Nuit : gardes, puits, remises à zéro
-select is((select quantity from camp_stock where resource = 'eau'
+select is((select quantity from camp_stock where expedition_id = 'aaaaaaaa-0000-0000-0000-000000000000' and resource = 'eau'
            and expedition_id = 'aaaaaaaa-0000-0000-0000-000000000000'), 5, 'eau avant la nuit');
 create temp table nuit as select resolve_night('aaaaaaaa-0000-0000-0000-000000000000', 1) as res;
 select is((select (res->>'defense_gardes')::int from nuit), 15, 'gardes : 10 pour le Garde, 5 pour l''autre');
 select is((select (res->>'defense')::int from nuit), 28, 'défense totale : camp 13 + gardes 15');
-select is((select quantity from camp_stock where resource = 'eau'
+select is((select quantity from camp_stock where expedition_id = 'aaaaaaaa-0000-0000-0000-000000000000' and resource = 'eau'
            and expedition_id = 'aaaaaaaa-0000-0000-0000-000000000000'), 8, 'le puits ajoute 3 eaux au matin');
 select is((select count(*)::int from expedition_members
            where expedition_id = 'aaaaaaaa-0000-0000-0000-000000000000' and (on_guard or free_moves_used > 0)), 0,

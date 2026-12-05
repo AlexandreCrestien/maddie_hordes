@@ -18,3 +18,4 @@ Thumbs.db
 # Blender
 *.blend1
 *.blend2
+client/config.cfg

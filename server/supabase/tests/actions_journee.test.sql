@@ -90,10 +90,10 @@ select throws_ok($$ select action_deposer('aaaaaaaa-0000-0000-0000-000000000000'
 update expedition_members set pos_x = 0, pos_y = 0 where player_id = '00000000-0000-0000-0000-000000000001';
 select lives_ok($$ select action_deposer('aaaaaaaa-0000-0000-0000-000000000000', 'minerai_rare', 1) $$,
   'dépôt au camp');
-select is((select quantity from camp_stock where resource = 'minerai_rare'), 1, 'la réserve reçoit le minerai');
+select is((select quantity from camp_stock where expedition_id = 'aaaaaaaa-0000-0000-0000-000000000000' and resource = 'minerai_rare'), 1, 'la réserve reçoit le minerai');
 select is((select quantity from inventory where player_id = '00000000-0000-0000-0000-000000000001' and resource = 'minerai_rare'), 0,
   'le sac est vidé');
-select is((select count(*)::int from journal where kind = 'depot'), 1, 'le dépôt est inscrit au journal');
+select is((select count(*)::int from journal where expedition_id = 'aaaaaaaa-0000-0000-0000-000000000000' and kind = 'depot'), 1, 'le dépôt est inscrit au journal');
 select throws_ok($$ select action_deposer('aaaaaaaa-0000-0000-0000-000000000000', 'minerai_rare', 1) $$,
   'P0001', 'Vous n''avez pas assez de minerai_rare', 'on ne dépose que ce qu''on a');
 
@@ -103,7 +103,7 @@ values ('aaaaaaaa-0000-0000-0000-000000000000', 'eau', 5);
 select throws_ok($$ select action_prendre('aaaaaaaa-0000-0000-0000-000000000000', 'fer', 1) $$,
   'P0001', 'La réserve n''a pas assez de fer', 'on ne prend que ce que la réserve contient');
 select lives_ok($$ select action_prendre('aaaaaaaa-0000-0000-0000-000000000000', 'eau', 2) $$, 'prendre 2 eaux');
-select is((select quantity from camp_stock where resource = 'eau'), 3, 'la réserve diminue');
+select is((select quantity from camp_stock where expedition_id = 'aaaaaaaa-0000-0000-0000-000000000000' and resource = 'eau'), 3, 'la réserve diminue');
 select throws_ok($$ select action_prendre('aaaaaaaa-0000-0000-0000-000000000000', 'eau', 1) $$,
   'P0001', 'Limite de retrait du jour atteinte', 'pas plus de 2 objets pris par jour');
 

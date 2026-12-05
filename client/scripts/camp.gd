@@ -1,0 +1,381 @@
+extends Control
+## Écran du camp : état du joueur, carte 9 × 9, actions, sac, réserve, chantiers, craft,
+## membres et journal. Toutes les règles sont appliquées par le serveur : cet écran lit
+## l'état, envoie des actions (RPC) et affiche le résultat ou l'erreur.
+
+const MAP_RADIUS := 4
+const TILE_SIZE := 72
+const ROLE_NAMES := {
+	"eclaireur": "Éclaireur", "batisseur": "Bâtisseur", "artisan": "Artisan",
+	"garde": "Garde", "intendant": "Intendant",
+}
+const ZONE_NAMES := {"foret": "Forêt ancienne", "mine": "Mine abandonnée"}
+const DEATH_CAUSES := {"soif": "de soif", "dehors": "dehors, la nuit", "attaque": "pendant l'attaque"}
+
+var _exp: Dictionary = {}
+var _me: Dictionary = {}
+var _members: Array = []
+var _pseudos: Dictionary = {}
+var _stock: Array = []
+var _bag: Array = []
+var _types: Array = []
+var _buildings: Dictionary = {}
+var _recipes: Array = []
+var _tiles: Dictionary = {}
+var _journal: Array = []
+
+var _header: Label
+var _message: Label
+var _map: GridContainer
+var _actions: HFlowContainer
+var _bag_box: VBoxContainer
+var _stock_box: VBoxContainer
+var _build_box: VBoxContainer
+var _craft_box: VBoxContainer
+var _members_box: VBoxContainer
+var _journal_box: VBoxContainer
+var _busy := false
+
+
+func _ready() -> void:
+	var col := UI.screen(self)
+	_header = UI.label("Chargement…")
+	col.add_child(_header)
+	_message = UI.label("")
+	_message.add_theme_color_override("font_color", Color(1, 0.85, 0.6))
+	col.add_child(_message)
+
+	col.add_child(UI.section("Carte"))
+	col.add_child(UI.label("Touche une case voisine pour t'y déplacer. C : camp, G : gisement.", 20))
+	_map = GridContainer.new()
+	_map.columns = MAP_RADIUS * 2 + 1
+	_map.add_theme_constant_override("h_separation", 4)
+	_map.add_theme_constant_override("v_separation", 4)
+	col.add_child(_map)
+
+	col.add_child(UI.section("Actions"))
+	_actions = HFlowContainer.new()
+	col.add_child(_actions)
+
+	_bag_box = _add_section(col, "Ton sac")
+	_stock_box = _add_section(col, "Réserve du camp")
+	_build_box = _add_section(col, "Chantiers")
+	_craft_box = _add_section(col, "Ateliers")
+	_members_box = _add_section(col, "Expédition")
+	_journal_box = _add_section(col, "Journal du camp")
+
+	col.add_child(UI.button("Actualiser", refresh))
+	col.add_child(UI.button("Retour aux expéditions", _back))
+	await refresh()
+
+
+func _add_section(col: VBoxContainer, title: String) -> VBoxContainer:
+	col.add_child(UI.section(title))
+	var box := VBoxContainer.new()
+	col.add_child(box)
+	return box
+
+
+# --- Chargement ---------------------------------------------------------------
+
+func refresh() -> void:
+	var id := Supabase.expedition_id
+	var eq := "expedition_id=eq." + id
+	var calls := {
+		"exp": ["expeditions", "select=*&id=eq." + id],
+		"members": ["expedition_members", "select=*,profiles(pseudo)&%s&order=joined_at" % eq],
+		"stock": ["camp_stock", "select=resource,quantity&%s&quantity=gt.0&order=resource" % eq],
+		"bag": ["inventory", "select=resource,quantity&%s&player_id=eq.%s&quantity=gt.0&order=resource" % [eq, Supabase.user_id]],
+		"types": ["building_types", "select=*&order=defense"],
+		"buildings": ["buildings", "select=*&" + eq],
+		"recipes": ["recipes", "select=*&order=code"],
+		"tiles": ["tiles", "select=x,y,searches_left&" + eq],
+		"journal": ["journal", "select=*&%s&order=id.desc&limit=20" % eq],
+	}
+	var data := {}
+	for key: String in calls:
+		var r := await Supabase.select_rows(calls[key][0], calls[key][1])
+		if not r["ok"]:
+			_message.text = r["error"]
+			return
+		data[key] = r["data"]
+
+	if (data["exp"] as Array).is_empty():
+		_message.text = "Expédition introuvable"
+		return
+	_exp = data["exp"][0]
+	_members = data["members"]
+	_stock = data["stock"]
+	_bag = data["bag"]
+	_types = data["types"]
+	_recipes = data["recipes"]
+	_journal = data["journal"]
+	_buildings.clear()
+	for b: Dictionary in data["buildings"]:
+		_buildings[b["code"]] = b
+	_tiles.clear()
+	for t: Dictionary in data["tiles"]:
+		_tiles[Vector2i(int(t["x"]), int(t["y"]))] = int(t["searches_left"])
+	_pseudos.clear()
+	_me = {}
+	for m: Dictionary in _members:
+		var profile: Dictionary = m.get("profiles", {}) if m.get("profiles") is Dictionary else {}
+		_pseudos[m["player_id"]] = profile.get("pseudo", "?")
+		if m["player_id"] == Supabase.user_id:
+			_me = m
+	_render()
+
+
+# --- Affichage ----------------------------------------------------------------
+
+func _render() -> void:
+	var gate := "ouverte" if _exp["gate_open"] else "fermée"
+	var lines := ["%s · Jour %d/%d · Défense %d · Porte %s" % [
+		ZONE_NAMES.get(_exp["zone"], _exp["zone"]), _exp["day"], _exp["max_days"], _exp["defense"], gate]]
+	if _exp["status"] != "en_cours":
+		lines.append("Expédition terminée.")
+	if _me.is_empty():
+		lines.append("Tu ne fais pas partie de cette expédition.")
+	elif not _me["alive"]:
+		lines.append("Tu as quitté l'expédition (jour %d)." % _me["died_on_day"])
+	else:
+		var where := "au camp" if _at_camp() else "en (%d, %d)" % [_me["pos_x"], _me["pos_y"]]
+		lines.append("%s · %d PA · %s" % [ROLE_NAMES.get(_me["role"], _me["role"]), _me["action_points"], where])
+		lines.append("A mangé : %s · A bu : %s%s" % [
+			"oui" if _me["ate_today"] else "non", "oui" if _me["drank_today"] else "non",
+			" · De garde cette nuit" if _me["on_guard"] else ""])
+	_header.text = "\n".join(lines)
+
+	_render_map()
+	_render_actions()
+	_render_bag()
+	_render_stock()
+	_render_buildings()
+	_render_crafts()
+	_render_members()
+	_render_journal()
+
+
+func _render_map() -> void:
+	UI.clear(_map)
+	var me_pos := Vector2i(int(_me.get("pos_x", 0)), int(_me.get("pos_y", 0)))
+	var deposit := Vector2i(int(_exp["deposit_x"]), int(_exp["deposit_y"]))
+	for y in range(-MAP_RADIUS, MAP_RADIUS + 1):
+		for x in range(-MAP_RADIUS, MAP_RADIUS + 1):
+			var pos := Vector2i(x, y)
+			var b := Button.new()
+			b.custom_minimum_size = Vector2(TILE_SIZE, TILE_SIZE)
+			b.add_theme_font_size_override("font_size", 22)
+			var text := ""
+			if pos == Vector2i.ZERO:
+				text = "C"
+			elif pos == deposit:
+				text = "G"
+			if pos == me_pos and not _me.is_empty():
+				text += "●"
+			b.text = text
+			if _tiles.get(pos, 1) == 0:
+				b.modulate = Color(0.55, 0.55, 0.55)
+			var delta := pos - me_pos
+			if abs(delta.x) + abs(delta.y) == 1:
+				b.pressed.connect(_act.bind("action_deplacer", {"p_dx": delta.x, "p_dy": delta.y}))
+			else:
+				b.disabled = pos != me_pos
+			_map.add_child(b)
+
+
+func _render_actions() -> void:
+	UI.clear(_actions)
+	var deposit := Vector2i(int(_exp["deposit_x"]), int(_exp["deposit_y"]))
+	if not _at_camp():
+		_add_action("Fouiller", "action_fouiller")
+	if _my_pos() == deposit:
+		_add_action("Récolter le gisement", "action_recolter")
+	_add_action("Manger", "action_manger")
+	_add_action("Boire", "action_boire")
+	if _at_camp():
+		_add_action("Monter la garde", "action_garde")
+		if _exp["gate_open"]:
+			_add_action("Fermer la porte", "action_porte", {"p_ouverte": false})
+		else:
+			_add_action("Ouvrir la porte", "action_porte", {"p_ouverte": true})
+	if _is_built("tour_de_guet"):
+		_add_action("Prévision de l'attaque", "prevision_attaque")
+
+
+func _add_action(text: String, function_name: String, params: Dictionary = {}) -> void:
+	var b := UI.button(text, _act.bind(function_name, params))
+	b.custom_minimum_size = Vector2(200, UI.BUTTON_HEIGHT)
+	_actions.add_child(b)
+
+
+func _render_bag() -> void:
+	UI.clear(_bag_box)
+	if _bag.is_empty():
+		_bag_box.add_child(UI.label("Vide (5 objets au maximum)."))
+	for item: Dictionary in _bag:
+		var qty := int(item["quantity"])
+		var text := "%s × %d" % [UI.nice(item["resource"]), qty]
+		if _at_camp():
+			_bag_box.add_child(UI.row(text, "Déposer",
+				_act.bind("action_deposer", {"p_resource": item["resource"], "p_qty": qty})))
+		else:
+			_bag_box.add_child(UI.label(text))
+
+
+func _render_stock() -> void:
+	UI.clear(_stock_box)
+	if _stock.is_empty():
+		_stock_box.add_child(UI.label("La réserve est vide."))
+	for item: Dictionary in _stock:
+		var text := "%s × %d" % [UI.nice(item["resource"]), item["quantity"]]
+		if _at_camp():
+			_stock_box.add_child(UI.row(text, "Prendre 1",
+				_act.bind("action_prendre", {"p_resource": item["resource"], "p_qty": 1})))
+		else:
+			_stock_box.add_child(UI.label(text))
+
+
+func _render_buildings() -> void:
+	UI.clear(_build_box)
+	for t: Dictionary in _types:
+		var code: String = t["code"]
+		var b: Dictionary = _buildings.get(code, {})
+		var defense := " (+%d déf.)" % t["defense"] if int(t["defense"]) > 0 else ""
+		if not b.is_empty() and b["built"]:
+			_build_box.add_child(UI.label("✓ %s%s" % [t["nom"], defense]))
+			continue
+		var progress := "%d/%d" % [b.get("progress", 0), t["ap_required"]]
+		var detail := "lancé" if not b.is_empty() else "coût : " + _cost_text(t["cost"])
+		if t["requires"] != null and not _is_built(t["requires"]):
+			_build_box.add_child(UI.label("%s%s · après : %s" % [t["nom"], defense, t["requires"]]))
+		elif _at_camp():
+			_build_box.add_child(UI.row("%s%s · %s · %s" % [t["nom"], defense, progress, detail], "+1 PA",
+				_act.bind("action_chantier", {"p_code": code, "p_pa": 1})))
+		else:
+			_build_box.add_child(UI.label("%s%s · %s · %s" % [t["nom"], defense, progress, detail]))
+
+
+func _render_crafts() -> void:
+	UI.clear(_craft_box)
+	var any := false
+	for r: Dictionary in _recipes:
+		if not _is_built(r["workshop"]):
+			continue
+		any = true
+		var output := "+%d défense" % r["quantity"] if r["output"] == "defense" \
+			else "%d %s" % [r["quantity"], UI.nice(r["output"])]
+		var text := "%s : %s → %s" % [r["nom"], _cost_text(r["inputs"]), output]
+		if _at_camp():
+			_craft_box.add_child(UI.row(text, "Fabriquer", _act.bind("action_fabriquer", {"p_recipe": r["code"]})))
+		else:
+			_craft_box.add_child(UI.label(text))
+	if not any:
+		_craft_box.add_child(UI.label("Construis l'établi ou la cuisine pour fabriquer."))
+
+
+func _render_members() -> void:
+	UI.clear(_members_box)
+	for m: Dictionary in _members:
+		var state := "vivant" if m["alive"] else "sorti (jour %d)" % m["died_on_day"]
+		var guard := " · de garde" if m["alive"] and m["on_guard"] else ""
+		_members_box.add_child(UI.label("%s · %s · %s%s" % [
+			_pseudos.get(m["player_id"], "?"), ROLE_NAMES.get(m["role"], m["role"]), state, guard], 22))
+
+
+func _render_journal() -> void:
+	UI.clear(_journal_box)
+	if _journal.is_empty():
+		_journal_box.add_child(UI.label("Rien pour l'instant.", 22))
+	for j: Dictionary in _journal:
+		_journal_box.add_child(UI.label("J%d · %s" % [j["day"], _journal_text(j)], 22))
+
+
+func _journal_text(j: Dictionary) -> String:
+	var who: String = _pseudos.get(j["player_id"], "?") if j["player_id"] != null else ""
+	var d: Dictionary = j["details"]
+	match j["kind"]:
+		"mort":
+			return "%s est mort %s" % [who, DEATH_CAUSES.get(d.get("cause"), "")]
+		"renvoi":
+			return "%s est renvoyé pour inactivité" % who
+		"attaque":
+			var deaths := int(d.get("morts_soif", 0)) + int(d.get("morts_dehors", 0)) + int(d.get("morts_attaque", 0))
+			return "Attaque de %d contre une défense de %d. Morts : %d. Survivants : %d" % [
+				d.get("attaque", 0), d.get("defense", 0), deaths, d.get("survivants", 0)]
+		"depot":
+			return "%s dépose %d %s" % [who, d.get("quantite", 0), UI.nice(d.get("ressource", ""))]
+		"retrait":
+			return "%s prend %d %s" % [who, d.get("quantite", 0), UI.nice(d.get("ressource", ""))]
+		"chantier_lance":
+			return "%s lance le chantier %s" % [who, d.get("chantier", "")]
+		"construction":
+			return "%s termine %s" % [who, d.get("chantier", "")]
+		"fabrication":
+			return "%s fabrique %s × %d" % [who, d.get("recette", ""), d.get("quantite", 0)]
+		"porte":
+			return "%s %s la porte" % [who, "ouvre" if d.get("ouverte", false) else "ferme"]
+		"garde":
+			return "%s monte la garde" % who
+		"depart":
+			return "Départ de l'expédition"
+		"fin":
+			return "Fin de l'expédition : %s" % d.get("raison", "")
+	return "%s %s" % [j["kind"], JSON.stringify(d)]
+
+
+# --- Actions --------------------------------------------------------------------
+
+func _act(function_name: String, params: Dictionary) -> void:
+	if _busy:
+		return
+	_busy = true
+	var full := params.duplicate()
+	full["p_expedition_id"] = Supabase.expedition_id
+	var r := await Supabase.call_rpc(function_name, full)
+	_message.text = _result_text(function_name, r)
+	await refresh()
+	_busy = false
+
+
+func _result_text(function_name: String, r: Dictionary) -> String:
+	if not r["ok"]:
+		return r["error"]
+	var d: Variant = r["data"]
+	match function_name:
+		"action_fouiller":
+			return "Tu trouves : %s." % UI.nice(d["trouve"]) if d["trouve"] != null else "Tu ne trouves rien."
+		"action_recolter":
+			return "Tu récoltes : %s." % UI.nice(d["recolte"])
+		"action_chantier":
+			return "Chantier terminé !" if d["termine"] else "Chantier : %d/%d." % [d["progression"], d["requis"]]
+		"action_fabriquer":
+			return "Fabriqué."
+		"prevision_attaque":
+			return "La tour de guet annonce une attaque de %d cette nuit." % d
+	return ""
+
+
+func _back() -> void:
+	get_tree().change_scene_to_file("res://scenes/expeditions.tscn")
+
+
+# --- Outils ---------------------------------------------------------------------
+
+func _my_pos() -> Vector2i:
+	return Vector2i(int(_me.get("pos_x", 0)), int(_me.get("pos_y", 0)))
+
+
+func _at_camp() -> bool:
+	return not _me.is_empty() and _me["alive"] and _my_pos() == Vector2i.ZERO
+
+
+func _is_built(code: String) -> bool:
+	return _buildings.has(code) and _buildings[code]["built"]
+
+
+func _cost_text(cost: Dictionary) -> String:
+	var parts: PackedStringArray = []
+	for k: String in cost:
+		parts.append("%d %s" % [cost[k], UI.nice(k)])
+	return ", ".join(parts)

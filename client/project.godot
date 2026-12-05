@@ -11,8 +11,12 @@ config_version=5
 [application]
 
 config/name="Maddie"
-run/main_scene="res://scenes/main.tscn"
+run/main_scene="res://scenes/login.tscn"
 config/features=PackedStringArray("4.6", "Mobile")
+
+[autoload]
+
+Supabase="*res://scripts/supabase_client.gd"
 
 [display]
 

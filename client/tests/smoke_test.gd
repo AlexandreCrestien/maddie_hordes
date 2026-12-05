@@ -1,0 +1,67 @@
+extends Node
+## Test de bout en bout contre une base Supabase locale (voir README).
+## Phase « join » : crée un compte, un profil, rejoint la mine.
+## Phase « play » : se reconnecte, ouvre l'écran du camp et joue quelques actions.
+## Lancer : godot --headless --path client res://tests/smoke_test.tscn -- join|play <email>
+
+const MINE := "11111111-1111-1111-1111-111111111111"
+
+var _failures := 0
+
+
+func _ready() -> void:
+	var args := OS.get_cmdline_user_args()
+	var phase: String = args[0] if args.size() > 0 else "join"
+	var email: String = args[1] if args.size() > 1 else "test@maddie.local"
+	if phase == "join":
+		await _join(email)
+	else:
+		await _play(email)
+	print("RESULTAT: ", "ECHEC (%d)" % _failures if _failures > 0 else "OK")
+	get_tree().quit(1 if _failures > 0 else 0)
+
+
+func _check(cond: bool, what: String) -> void:
+	print(("ok   " if cond else "FAIL ") + what)
+	if not cond:
+		_failures += 1
+
+
+func _join(email: String) -> void:
+	var r := await Supabase.sign_up(email, "motdepasse123")
+	_check(r["ok"], "création du compte " + str(r["error"]))
+	r = await Supabase.insert_row("profiles", {"id": Supabase.user_id, "pseudo": "Testeur"})
+	_check(r["ok"], "création du profil " + str(r["error"]))
+	r = await Supabase.call_rpc("action_rejoindre", {"p_expedition_id": MINE, "p_role": "batisseur"})
+	_check(r["ok"], "inscription à la mine " + str(r["error"]))
+	r = await Supabase.call_rpc("action_rejoindre", {"p_expedition_id": MINE, "p_role": "garde"})
+	_check(not r["ok"] and r["error"] == "Vous êtes déjà inscrit", "message d'erreur du serveur lisible : " + str(r["error"]))
+	r = await Supabase.call_rpc("resolve_due_nights")
+	_check(not r["ok"], "un joueur ne peut pas déclencher la nuit")
+
+
+func _play(email: String) -> void:
+	var r := await Supabase.sign_in(email, "motdepasse123")
+	_check(r["ok"], "connexion " + str(r["error"]))
+	Supabase.expedition_id = MINE
+	var camp: Control = load("res://scenes/camp.tscn").instantiate()
+	add_child(camp)
+	await camp.refresh()
+	_check(camp._header.text.contains("Jour 1/30"), "en-tête du camp : " + camp._header.text.split("\n")[0])
+	_check(camp._map.get_child_count() == 81, "carte de 81 cases")
+
+	await camp._act("action_chantier", {"p_code": "palissade", "p_pa": 1})
+	_check(camp._message.text == "Chantier : 2/4.", "chantier palissade (bâtisseur) : " + camp._message.text)
+	await camp._act("action_deplacer", {"p_dx": 1, "p_dy": 0})
+	_check(camp._header.text.contains("en (1, 0)"), "déplacement affiché")
+	await camp._act("action_fouiller", {})
+	_check(camp._message.text.begins_with("Tu "), "fouille : " + camp._message.text)
+	await camp._act("action_deposer", {"p_resource": "eau", "p_qty": 1})
+	_check(camp._message.text == "Il faut être au camp", "erreur serveur affichée : " + camp._message.text)
+	await camp._act("action_deplacer", {"p_dx": -1, "p_dy": 0})
+	await camp._act("action_prendre", {"p_resource": "eau", "p_qty": 1})
+	await camp._act("action_boire", {})
+	_check(camp._header.text.contains("A bu : oui"), "boire affiché")
+	_check(camp._journal_box.get_child_count() >= 3, "journal affiché (%d lignes)" % camp._journal_box.get_child_count())
+	for line in camp._journal_box.get_children():
+		print("     journal : ", (line as Label).text)
