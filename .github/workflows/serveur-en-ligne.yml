@@ -44,7 +44,17 @@ jobs:
         working-directory: server
         run: |
           supabase link --project-ref "$SUPABASE_PROJECT_ID"
-          supabase db push --remote --password "$SUPABASE_DB_PASSWORD" --yes
+          # Les runners GitHub n'ont pas d'IPv6 : on passe par le pooler Supavisor (IPv4),
+          # en mode session (port 5432) pour que les migrations fonctionnent.
+          pooler=$(curl -fsS -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_ID/config/database/pooler")
+          hote=$(echo "$pooler" | jq -r '[.[] | select(.database_type == "PRIMARY")][0].db_host')
+          utilisateur=$(echo "$pooler" | jq -r '[.[] | select(.database_type == "PRIMARY")][0].db_user')
+          base=$(echo "$pooler" | jq -r '[.[] | select(.database_type == "PRIMARY")][0].db_name')
+          mdp=$(jq -rn --arg v "$SUPABASE_DB_PASSWORD" '$v | @uri')
+          echo "::add-mask::$mdp"
+          echo "Pooler : $hote"
+          supabase db push --remote="postgresql://$utilisateur:$mdp@$hote:5432/$base" --yes
       - name: Secrets absents
         if: ${{ env.SUPABASE_PROJECT_ID == '' }}
         run: |
