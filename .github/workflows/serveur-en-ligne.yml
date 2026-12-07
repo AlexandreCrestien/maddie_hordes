@@ -3,6 +3,8 @@
 #   SUPABASE_ACCESS_TOKEN  jeton personnel (supabase.com > Account > Access Tokens)
 #   SUPABASE_PROJECT_ID    identifiant du projet (Project Settings > General > Project ID)
 #   SUPABASE_DB_PASSWORD   mot de passe de la base choisi à la création du projet
+#   SUPABASE_DB_URL        facultatif : chaîne « Session pooler » (bouton Connect du tableau de bord),
+#                          mot de passe compris ; sinon l'adresse du pooler est trouvée via l'API
 # Sans aucun de ces secrets, le workflow ne fait rien. S'il n'en manque qu'une partie, il échoue
 # en nommant les secrets absents (jamais leurs valeurs).
 name: Serveur en ligne
@@ -22,6 +24,7 @@ jobs:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
       SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
     steps:
       - name: Vérifier les secrets
         if: ${{ env.SUPABASE_PROJECT_ID != '' || env.SUPABASE_ACCESS_TOKEN != '' || env.SUPABASE_DB_PASSWORD != '' }}
@@ -46,15 +49,46 @@ jobs:
           supabase link --project-ref "$SUPABASE_PROJECT_ID"
           # Les runners GitHub n'ont pas d'IPv6 : on passe par le pooler Supavisor (IPv4),
           # en mode session (port 5432) pour que les migrations fonctionnent.
-          pooler=$(curl -fsS -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
-            "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_ID/config/database/pooler")
-          hote=$(echo "$pooler" | jq -r '[.[] | select(.database_type == "PRIMARY")][0].db_host')
-          utilisateur=$(echo "$pooler" | jq -r '[.[] | select(.database_type == "PRIMARY")][0].db_user')
-          base=$(echo "$pooler" | jq -r '[.[] | select(.database_type == "PRIMARY")][0].db_name')
+          api="https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_ID"
+          appel() {
+            curl -sS -A "maddie-ci" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+              -o /tmp/reponse.json -w "%{http_code}" "$api$1"
+          }
           mdp=$(jq -rn --arg v "$SUPABASE_DB_PASSWORD" '$v | @uri')
           echo "::add-mask::$mdp"
-          echo "Pooler : $hote"
-          supabase db push --remote="postgresql://$utilisateur:$mdp@$hote:5432/$base" --yes
+          candidats=()
+          if [ -n "$SUPABASE_DB_URL" ]; then
+            echo "Adresse fournie par le secret SUPABASE_DB_URL."
+            candidats+=("$SUPABASE_DB_URL")
+          else
+            code=$(appel /config/database/pooler)
+            if [ "$code" = "200" ]; then
+              hote=$(jq -r '[.[] | select(.database_type == "PRIMARY")][0].db_host' /tmp/reponse.json)
+              echo "Pooler donné par l'API : $hote"
+              candidats+=("postgresql://postgres.$SUPABASE_PROJECT_ID:$mdp@$hote:5432/postgres")
+            else
+              echo "::warning::Config du pooler refusée par l'API (HTTP $code) : $(head -c 300 /tmp/reponse.json)"
+              code=$(appel "")
+              region=$(jq -r '.region // empty' /tmp/reponse.json)
+              if [ "$code" != "200" ] || [ -z "$region" ]; then
+                echo "::error::Impossible de lire la région du projet (HTTP $code) : $(head -c 300 /tmp/reponse.json)"
+                exit 1
+              fi
+              echo "Région du projet : $region"
+              for prefixe in aws-0 aws-1; do
+                candidats+=("postgresql://postgres.$SUPABASE_PROJECT_ID:$mdp@$prefixe-$region.pooler.supabase.com:5432/postgres")
+              done
+            fi
+          fi
+          for url in "${candidats[@]}"; do
+            echo "Essai de l'hôte : $(echo "$url" | sed -E 's#.*@([^:/]+).*#\1#')"
+            if supabase db push --remote="$url" --dry-run --yes; then
+              supabase db push --remote="$url" --yes
+              exit 0
+            fi
+          done
+          echo "::error::Aucune adresse de pooler n'a fonctionné. Ajoute le secret SUPABASE_DB_URL (Connect > Session pooler)."
+          exit 1
       - name: Secrets absents
         if: ${{ env.SUPABASE_PROJECT_ID == '' }}
         run: |
