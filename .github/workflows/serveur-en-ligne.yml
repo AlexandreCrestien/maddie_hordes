@@ -47,4 +47,5 @@ jobs:
           supabase db push --password "$SUPABASE_DB_PASSWORD"
       - name: Secrets absents
         if: ${{ env.SUPABASE_PROJECT_ID == '' }}
-        run: echo "Secrets Supabase non configurés : rien à faire."
+        run: |
+          echo "Secrets Supabase non configurés : rien à faire."
