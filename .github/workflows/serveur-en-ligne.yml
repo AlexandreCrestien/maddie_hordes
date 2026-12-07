@@ -3,13 +3,16 @@
 #   SUPABASE_ACCESS_TOKEN  jeton personnel (supabase.com > Account > Access Tokens)
 #   SUPABASE_PROJECT_ID    identifiant du projet (Project Settings > General > Project ID)
 #   SUPABASE_DB_PASSWORD   mot de passe de la base choisi à la création du projet
-# Sans ces secrets, le workflow ne fait rien.
+# Sans aucun de ces secrets, le workflow ne fait rien. S'il n'en manque qu'une partie, il échoue
+# en nommant les secrets absents (jamais leurs valeurs).
 name: Serveur en ligne
 
 on:
   push:
     branches: [main]
-    paths: ["server/supabase/migrations/**"]
+    paths:
+      - "server/supabase/migrations/**"
+      - ".github/workflows/serveur-en-ligne.yml"
   workflow_dispatch:
 
 jobs:
@@ -20,6 +23,18 @@ jobs:
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
       SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
     steps:
+      - name: Vérifier les secrets
+        if: ${{ env.SUPABASE_PROJECT_ID != '' || env.SUPABASE_ACCESS_TOKEN != '' || env.SUPABASE_DB_PASSWORD != '' }}
+        run: |
+          manquants=""
+          [ -z "$SUPABASE_ACCESS_TOKEN" ] && manquants="$manquants SUPABASE_ACCESS_TOKEN"
+          [ -z "$SUPABASE_PROJECT_ID" ] && manquants="$manquants SUPABASE_PROJECT_ID"
+          [ -z "$SUPABASE_DB_PASSWORD" ] && manquants="$manquants SUPABASE_DB_PASSWORD"
+          if [ -n "$manquants" ]; then
+            echo "::error::Secrets Supabase manquants :$manquants"
+            exit 1
+          fi
+          echo "Les trois secrets Supabase sont présents."
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with:
