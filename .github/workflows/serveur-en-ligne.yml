@@ -43,8 +43,8 @@ jobs:
         if: ${{ env.SUPABASE_PROJECT_ID != '' }}
         working-directory: server
         run: |
-          supabase link --project-ref "$SUPABASE_PROJECT_ID" --password "$SUPABASE_DB_PASSWORD"
-          supabase db push --password "$SUPABASE_DB_PASSWORD"
+          supabase link --project-ref "$SUPABASE_PROJECT_ID"
+          supabase db push --remote --password "$SUPABASE_DB_PASSWORD" --yes
       - name: Secrets absents
         if: ${{ env.SUPABASE_PROJECT_ID == '' }}
         run: |
