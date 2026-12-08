@@ -1,0 +1,13 @@
+{
+  "name": "maddie-simulation",
+  "private": true,
+  "description": "Partie accélérée jouée par des bots contre une base locale (jamais la base en ligne)",
+  "type": "module",
+  "scripts": {
+    "base": "bash preparer_base.sh",
+    "partie": "node simulation.mjs"
+  },
+  "dependencies": {
+    "pg": "^8.13.1"
+  }
+}

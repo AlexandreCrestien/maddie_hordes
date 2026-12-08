@@ -7,3 +7,5 @@
 - La résolution de minuit est une fonction SQL appelée par Supabase Cron ; elle doit être idempotente
   (rejouée deux fois pour le même jour, elle ne fait rien de plus) et couverte par des tests.
 - Noms en snake_case, en français pour le domaine du jeu (expedition, camp_stock, journal...).
+- Simulation de parties par des bots, temps accéléré, base locale uniquement : `sim/README.md`.
+  Après un changement d'équilibrage, la lancer pour vérifier qu'une expédition reste jouable.

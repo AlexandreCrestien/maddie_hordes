@@ -3,6 +3,13 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
+-- Valeurs d'avant la migration cohésion : ce fichier teste ses règles seules
+-- (la cohésion, les provisions par joueur et le reste ont leurs tests dans cohesion.test.sql).
+update balance set value = 1 where key in ('cohesion_attack_min', 'cohesion_attack_max');
+update balance set value = 0 where key in ('start_water_per_player', 'start_food_per_player', 'launch_requires_builder');
+update balance set value = 0.5 where key = 'wave_per_day_squared';
+update balance set value = 3 where key = 'tile_searches';
+
 select * from no_plan();
 
 -- Joue en tant que le joueur donné (comme le ferait le jeton du client).
@@ -73,7 +80,9 @@ select throws_ok($$ select action_fouiller('aaaaaaaa-0000-0000-0000-000000000000
 -- Récolte du gisement
 select throws_ok($$ select action_recolter('aaaaaaaa-0000-0000-0000-000000000000') $$,
   'P0001', 'Il faut être sur la case du gisement', 'on ne récolte que sur le gisement');
-update expedition_members set pos_x = 3, pos_y = -2 where player_id = '00000000-0000-0000-0000-000000000001';
+update expedition_members m set pos_x = e.deposit_x, pos_y = e.deposit_y from expeditions e
+where e.id = m.expedition_id and m.player_id = '00000000-0000-0000-0000-000000000001'
+  and m.expedition_id = 'aaaaaaaa-0000-0000-0000-000000000000';
 select is(action_recolter('aaaaaaaa-0000-0000-0000-000000000000'),
   '{"recolte": "minerai_rare", "pa": 2}'::jsonb, 'récolter donne la ressource rare pour 2 PA');
 
