@@ -1,6 +1,6 @@
 extends Control
-## Écran du camp : état du joueur, carte 9 × 9, actions, sac, réserve, chantiers, craft,
-## membres et journal. Toutes les règles sont appliquées par le serveur : cet écran lit
+## Écran du camp, en onglets : Carte (carte 9 × 9 et actions), Sac (sac et réserve),
+## Chantiers, Ateliers, Groupe (membres et journal). Toutes les règles sont appliquées par le serveur : cet écran lit
 ## l'état, envoie des actions (RPC) et affiche le résultat ou l'erreur.
 
 const MAP_RADIUS := 4
@@ -37,6 +37,8 @@ const CAMP_EFFECTS := {
 	"tonneau_de_pluie": "+2 eau chaque matin", "fumoir": "1 vivres → 2 rations chaque matin",
 	"dortoir": "+1 PA pour tous chaque matin", "puits": "+3 eau chaque matin",
 }
+## Actualisation automatique (secondes).
+const AUTO_REFRESH := 30.0
 const DEATH_CAUSES := {"soif": "de soif", "dehors": "dehors, la nuit", "attaque": "pendant l'attaque"}
 
 var _exp: Dictionary = {}
@@ -53,64 +55,91 @@ var _journal: Array = []
 var _levels: Dictionary = {}
 var _usable: Dictionary = {}
 ## Atelier affiché dans le menu de fabrication.
-var _workshop := "etabli"
+var _workshop := ""
 
-var _header: Label
+var _screen: Dictionary = {}
 var _message: Label
+var _hud: HFlowContainer
 var _map: GridContainer
-var _actions: HFlowContainer
+var _actions: GridContainer
+var _threat_box: HBoxContainer
 var _bag_box: VBoxContainer
-var _stock_box: VBoxContainer
+var _stock_box: GridContainer
+var _stock_hint: Label
 var _build_box: VBoxContainer
 var _craft_box: VBoxContainer
 var _members_box: VBoxContainer
-var _threat_box: HBoxContainer
 var _journal_box: VBoxContainer
 var _busy := false
 
 
 func _ready() -> void:
-	var col := UI.screen(self)
-	_header = UI.label("Chargement…")
-	col.add_child(_header)
-	_message = UI.label("")
-	_message.add_theme_color_override("font_color", Color(1, 0.85, 0.6))
-	col.add_child(_message)
+	_screen = UI.tabbed_screen(self, "Camp", _back, [
+		["Carte", UI.asset("tuiles", "camp")],
+		["Sac", UI.asset("icones", "sac_de_cuir")],
+		["Chantiers", UI.asset("batiments", "palissade")],
+		["Ateliers", UI.asset("batiments", "forge")],
+		["Groupe", UI.asset("roles", "garde")],
+	])
+	_hud = _screen["header"]
+	_message = _screen["message"]
+	var pages: Array = _screen["pages"]
 
-	col.add_child(UI.section("Menace de la zone"))
-	_threat_box = HBoxContainer.new()
-	_threat_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_child(_threat_box)
-
-	col.add_child(UI.section("Carte"))
-	col.add_child(UI.label("Touche une case voisine pour t'y déplacer. ● : toi.", 20))
+	var map_page: VBoxContainer = pages[0]
 	_map = GridContainer.new()
 	_map.columns = MAP_RADIUS * 2 + 1
 	_map.add_theme_constant_override("h_separation", 2)
 	_map.add_theme_constant_override("v_separation", 2)
-	col.add_child(_map)
+	map_page.add_child(_map)
+	_actions = GridContainer.new()
+	_actions.columns = 3
+	_actions.add_theme_constant_override("h_separation", 6)
+	_actions.add_theme_constant_override("v_separation", 6)
+	map_page.add_child(_actions)
 
-	col.add_child(UI.section("Actions"))
-	_actions = HFlowContainer.new()
-	col.add_child(_actions)
+	var bag_page: VBoxContainer = pages[1]
+	bag_page.add_child(UI.section("Sac"))
+	_bag_box = VBoxContainer.new()
+	bag_page.add_child(_bag_box)
+	bag_page.add_child(UI.section("Réserve"))
+	_stock_box = GridContainer.new()
+	_stock_box.columns = 4
+	_stock_box.add_theme_constant_override("h_separation", 6)
+	_stock_box.add_theme_constant_override("v_separation", 6)
+	bag_page.add_child(_stock_box)
+	_stock_hint = UI.label("", 20)
+	_stock_hint.modulate = Color(1, 1, 1, 0.6)
+	bag_page.add_child(_stock_hint)
 
-	_bag_box = _add_section(col, "Ton sac")
-	_stock_box = _add_section(col, "Réserve du camp")
-	_build_box = _add_section(col, "Chantiers")
-	_craft_box = _add_section(col, "Ateliers")
-	_members_box = _add_section(col, "Expédition")
-	_journal_box = _add_section(col, "Journal du camp")
+	_build_box = pages[2]
+	_craft_box = pages[3]
+	_members_box = VBoxContainer.new()
+	pages[4].add_child(_members_box)
+	pages[4].add_child(UI.section("Menace"))
+	_threat_box = HBoxContainer.new()
+	_threat_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	pages[4].add_child(_threat_box)
+	pages[4].add_child(UI.section("Journal"))
+	_journal_box = VBoxContainer.new()
+	pages[4].add_child(_journal_box)
 
-	col.add_child(UI.button("Actualiser", refresh))
-	col.add_child(UI.button("Retour aux expéditions", _back))
+	var timer := Timer.new()
+	timer.wait_time = AUTO_REFRESH
+	timer.timeout.connect(func() -> void:
+		if not _busy:
+			refresh())
+	add_child(timer)
+	timer.start()
 	await refresh()
 
 
-func _add_section(col: VBoxContainer, title: String) -> VBoxContainer:
-	col.add_child(UI.section(title))
-	var box := VBoxContainer.new()
-	col.add_child(box)
-	return box
+## Pour les captures d'écran (tests/captures.gd).
+func tab_count() -> int:
+	return (_screen["pages"] as Array).size()
+
+
+func show_tab(index: int) -> void:
+	UI.select_tab(_screen, index)
 
 
 # --- Chargement ---------------------------------------------------------------
@@ -173,27 +202,9 @@ func refresh() -> void:
 # --- Affichage ----------------------------------------------------------------
 
 func _render() -> void:
-	var gate := "ouverte" if _exp["gate_open"] else "fermée"
-	var lines := ["%s · Jour %d/%d · Défense %d · Porte %s" % [
-		ZONE_NAMES.get(_exp["zone"], _exp["zone"]), _exp["day"], _exp["max_days"], _exp["defense"], gate]]
-	if _exp["status"] != "en_cours":
-		lines.append("Expédition terminée.")
-	if _me.is_empty():
-		lines.append("Tu ne fais pas partie de cette expédition.")
-	elif not _me["alive"]:
-		lines.append("Tu as quitté l'expédition (jour %d)." % _me["died_on_day"])
-	else:
-		var where := "au camp" if _at_camp() else "en (%d, %d)" % [_me["pos_x"], _me["pos_y"]]
-		lines.append("%s · %d PA · %s" % [ROLE_NAMES.get(_me["role"], _me["role"]), _me["action_points"], where])
-		var votes := _members.filter(func(m: Dictionary) -> bool: return m["alive"] and m.get("retreat_vote", false)).size()
-		if votes > 0:
-			var alive := _members.filter(func(m: Dictionary) -> bool: return m["alive"]).size()
-			lines.append("Retraite : %d/%d pour (plus de la moitié = départ à minuit)" % [votes, alive])
-		lines.append("A mangé : %s · A bu : %s%s" % [
-			"oui" if _me["ate_today"] else "non", "oui" if _me["drank_today"] else "non",
-			" · De garde cette nuit" if _me["on_guard"] else ""])
-	_header.text = "\n".join(lines)
-
+	(_screen["title"] as Label).text = "%s · J%d/%d" % [ZONE_NAMES.get(_exp["zone"], _exp["zone"]),
+		_exp["day"], _exp["max_days"]]
+	_render_hud()
 	_render_threat()
 	_render_map()
 	_render_actions()
@@ -205,21 +216,47 @@ func _render() -> void:
 	_render_journal()
 
 
+## Bandeau d'état : PA, défense, porte, faim, soif, retraite.
+func _render_hud() -> void:
+	UI.clear(_hud)
+	if _exp["status"] != "en_cours":
+		_hud.add_child(UI.chip(null, "Expédition terminée"))
+	if _me.is_empty():
+		_hud.add_child(UI.chip(null, "Pas inscrit"))
+	elif not _me["alive"]:
+		_hud.add_child(UI.chip(null, "† Sorti au jour %d" % _me["died_on_day"]))
+	else:
+		_hud.add_child(UI.chip(UI.asset("roles", _me["role"]), "%d PA" % _me["action_points"]))
+	_hud.add_child(UI.chip(UI.asset("batiments", "palissade"), "%d" % _exp["defense"]))
+	var gate := UI.chip(UI.asset("batiments", "herse"), "ouverte" if _exp["gate_open"] else "fermée",
+		Color(1, 0.7, 0.5) if _exp["gate_open"] else Color.WHITE)
+	_hud.add_child(gate)
+	if not _me.is_empty() and _me["alive"]:
+		_hud.add_child(_need_chip("ration", _me["ate_today"]))
+		_hud.add_child(_need_chip("eau", _me["drank_today"]))
+		if _me["on_guard"]:
+			_hud.add_child(UI.chip(UI.asset("roles", "garde"), "de garde"))
+	var votes := _members.filter(func(m: Dictionary) -> bool: return m["alive"] and m.get("retreat_vote", false)).size()
+	if votes > 0:
+		var alive := _members.filter(func(m: Dictionary) -> bool: return m["alive"]).size()
+		var chip := UI.chip(null, "Retraite %d/%d" % [votes, alive], Color(1, 0.7, 0.5))
+		chip.tooltip_text = "Plus de la moitié = départ à minuit"
+		_hud.add_child(chip)
+
+
+## Icône de nourriture ou d'eau : barrée en rouge si pas encore prise aujourd'hui.
+func _need_chip(resource: String, done: bool) -> HBoxContainer:
+	return UI.chip(UI.asset("icones", resource), "✓" if done else "✗",
+		Color(0.6, 1, 0.6) if done else Color(1, 0.5, 0.45))
+
+
 func _render_threat() -> void:
 	UI.clear(_threat_box)
 	for c: Array in ZONE_CREATURES.get(_exp["zone"], []):
-		var v := VBoxContainer.new()
-		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var pic := TextureRect.new()
-		pic.texture = UI.asset("creatures", c[0])
-		pic.custom_minimum_size = Vector2(150, 150)
-		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		v.add_child(pic)
-		var l := UI.label(c[1], 20)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(l)
-		_threat_box.add_child(v)
+		var pic := UI.picture(UI.asset("creatures", c[0]), 110)
+		pic.tooltip_text = c[1]
+		pic.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_threat_box.add_child(pic)
 
 
 func _render_map() -> void:
@@ -229,6 +266,7 @@ func _render_map() -> void:
 	var deposit := Vector2i(int(_exp["deposit_x"]), int(_exp["deposit_y"]))
 	var hour: int = Time.get_datetime_dict_from_system()["hour"]
 	_map.modulate = NIGHT_TINT if hour >= 20 or hour < 6 else Color.WHITE
+	var can_move: bool = not _me.is_empty() and _me["alive"] and _exp["status"] == "en_cours"
 	for y in range(-MAP_RADIUS, MAP_RADIUS + 1):
 		for x in range(-MAP_RADIUS, MAP_RADIUS + 1):
 			var pos := Vector2i(x, y)
@@ -256,7 +294,14 @@ func _render_map() -> void:
 			if _tiles.get(pos, 1) == 0:
 				b.self_modulate = Color(0.5, 0.5, 0.5)
 			var delta := pos - me_pos
-			if abs(delta.x) + abs(delta.y) == 1:
+			if can_move and abs(delta.x) + abs(delta.y) == 1:
+				# Cases où l'on peut aller : bordure dorée, pas besoin d'explication.
+				var frame := StyleBoxFlat.new()
+				frame.bg_color = Color(0, 0, 0, 0)
+				frame.set_border_width_all(3)
+				frame.border_color = Color(1, 0.85, 0.3, 0.9)
+				b.add_theme_stylebox_override("normal", frame)
+				b.add_theme_stylebox_override("hover", frame)
 				b.pressed.connect(_act.bind("action_deplacer", {"p_dx": delta.x, "p_dy": delta.y}))
 			elif pos != me_pos:
 				b.focus_mode = Control.FOCUS_NONE
@@ -266,65 +311,70 @@ func _render_map() -> void:
 
 func _render_actions() -> void:
 	UI.clear(_actions)
+	if _me.is_empty() or not _me["alive"] or _exp["status"] != "en_cours":
+		return
 	var deposit := Vector2i(int(_exp["deposit_x"]), int(_exp["deposit_y"]))
 	if not _at_camp():
 		_add_action("Fouiller", "action_fouiller")
 	if _my_pos() == deposit:
-		_add_action("Récolter le gisement", "action_recolter")
+		_add_action("Récolter", "action_recolter")
 	_add_action("Manger", "action_manger")
 	_add_action("Boire", "action_boire")
 	if _at_camp():
-		_add_action("Monter la garde", "action_garde")
+		_add_action("Garde", "action_garde")
 		if _exp["gate_open"]:
-			_add_action("Fermer la porte", "action_porte", {"p_ouverte": false})
+			_add_action("Fermer porte", "action_porte", {"p_ouverte": false})
 		else:
-			_add_action("Ouvrir la porte", "action_porte", {"p_ouverte": true})
+			_add_action("Ouvrir porte", "action_porte", {"p_ouverte": true})
 	if _is_built("tour_de_guet"):
-		_add_action("Prévision de l'attaque", "prevision_attaque")
-	if not _me.is_empty() and _me["alive"] and _exp["status"] == "en_cours":
-		var lvl := _role_level(_me)
-		for sk: Array in SKILLS.get(_me["role"], []):
-			if lvl >= int(sk[0]) and (not bool(sk[3]) or _at_camp()):
-				_add_action(sk[1], "action_competence", {"p_code": sk[2]})
-		var eclats := int(_me.get("eclats_left", 0))
-		if eclats > 0:
-			for e: Array in ECLATS:
-				if (e[1] != "veille" or _at_camp()) and (e[1] != "fouille_sure" or not _at_camp()):
-					_add_action("%s (éclat, %d)" % [e[0], eclats], "action_eclat", {"p_code": e[1]})
-		if _me.get("retreat_vote", false):
-			_add_action("Annuler mon vote de retraite", "action_retraite", {"p_vote": false})
-		else:
-			_add_action("Voter la retraite", "action_retraite", {"p_vote": true})
+		_add_action("Prévision", "prevision_attaque")
+	var lvl := _role_level(_me)
+	for sk: Array in SKILLS.get(_me["role"], []):
+		if lvl >= int(sk[0]) and (not bool(sk[3]) or _at_camp()):
+			_add_action(sk[1], "action_competence", {"p_code": sk[2]})
+	var eclats := int(_me.get("eclats_left", 0))
+	if eclats > 0:
+		for e: Array in ECLATS:
+			if (e[1] != "veille" or _at_camp()) and (e[1] != "fouille_sure" or not _at_camp()):
+				_add_action("✦ %s" % e[0], "action_eclat", {"p_code": e[1]})
+	if _me.get("retreat_vote", false):
+		_add_action("Rester", "action_retraite", {"p_vote": false})
+	else:
+		_add_action("Retraite", "action_retraite", {"p_vote": true})
 
 
 func _add_action(text: String, function_name: String, params: Dictionary = {}) -> void:
 	var b := UI.button(text, _act.bind(function_name, params))
-	b.custom_minimum_size = Vector2(200, UI.BUTTON_HEIGHT)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.add_theme_font_size_override("font_size", 22)
+	b.clip_text = true
+	b.tooltip_text = text
 	_actions.add_child(b)
 
 
 func _render_bag() -> void:
 	UI.clear(_bag_box)
 	if _bag.is_empty():
-		_bag_box.add_child(UI.label("Vide."))
+		_bag_box.add_child(UI.label("Vide.", 22))
 	var alive: bool = not _me.is_empty() and _me["alive"] and _exp["status"] == "en_cours"
 	for item: Dictionary in _bag:
 		var res: String = item["resource"]
 		var qty := int(item["quantity"])
-		var line := UI.row("%s × %d" % [UI.nice(res), qty], "", Callable(), UI.asset("icones", res))
+		var line := HBoxContainer.new()
+		line.add_child(UI.picture(UI.asset("icones", res), 56))
+		var text := "%s ×%d" % [UI.nice(res), qty]
+		if _usable.has(res):
+			text += "\n" + _usable[res]
+		var l := UI.label(text, 22)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(l)
 		if alive and _usable.has(res):
-			var use := _small_button("Utiliser", _act.bind("action_utiliser", {"p_resource": res}))
-			use.tooltip_text = _usable[res]
-			line.add_child(use)
+			line.add_child(_small_button("Utiliser", _act.bind("action_utiliser", {"p_resource": res})))
 		if alive and _at_camp():
 			line.add_child(_small_button("Déposer", _act.bind("action_deposer", {"p_resource": res, "p_qty": qty})))
 		_bag_box.add_child(line)
-		if alive and _usable.has(res):
-			var hint := UI.label("     " + _usable[res], 18)
-			hint.modulate = Color(1, 1, 1, 0.7)
-			_bag_box.add_child(hint)
 	if not _me.is_empty() and _me.get("torch_lit", false):
-		_bag_box.add_child(UI.label("Torche allumée : ta prochaine fouille trouvera à coup sûr.", 20))
+		_bag_box.add_child(UI.chip(UI.asset("icones", "torche"), "Allumée : prochaine fouille sûre"))
 
 
 func _small_button(text: String, on_pressed: Callable) -> Button:
@@ -334,18 +384,32 @@ func _small_button(text: String, on_pressed: Callable) -> Button:
 	return b
 
 
+## Réserve : grille d'icônes. Toucher une ressource en prend une (au camp).
 func _render_stock() -> void:
 	UI.clear(_stock_box)
 	if _stock.is_empty():
-		_stock_box.add_child(UI.label("La réserve est vide."))
+		_stock_box.add_child(UI.label("Vide.", 22))
 	for item: Dictionary in _stock:
-		var text := "%s × %d" % [UI.nice(item["resource"]), item["quantity"]]
+		var res: String = item["resource"]
+		var b := Button.new()
+		b.text = "×%d" % int(item["quantity"])
+		b.icon = UI.asset("icones", res)
+		b.expand_icon = true
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		b.add_theme_constant_override("icon_max_width", 60)
+		b.add_theme_font_size_override("font_size", 22)
+		b.custom_minimum_size = Vector2(0, 104)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.tooltip_text = UI.nice(res)
+		if b.icon == null:
+			b.text = "%s ×%d" % [UI.nice(res), int(item["quantity"])]
 		if _at_camp():
-			_stock_box.add_child(UI.row(text, "Prendre 1",
-				_act.bind("action_prendre", {"p_resource": item["resource"], "p_qty": 1}),
-				UI.asset("icones", item["resource"])))
+			b.pressed.connect(_act.bind("action_prendre", {"p_resource": res, "p_qty": 1}))
 		else:
-			_stock_box.add_child(UI.row(text, "", Callable(), UI.asset("icones", item["resource"])))
+			b.disabled = true
+		_stock_box.add_child(b)
+	_stock_hint.text = "" if _stock.is_empty() else ("Touche pour prendre 1." if _at_camp() else "Au camp seulement.")
 
 
 func _render_buildings() -> void:
@@ -353,21 +417,47 @@ func _render_buildings() -> void:
 	for t: Dictionary in _types:
 		var code: String = t["code"]
 		var b: Dictionary = _buildings.get(code, {})
-		var defense := " (+%d déf.)" % t["defense"] if int(t["defense"]) > 0 else ""
+		var effect := "+%d déf." % t["defense"] if int(t["defense"]) > 0 else ""
 		if CAMP_EFFECTS.has(code):
-			defense = " (%s)" % CAMP_EFFECTS[code]
-		if not b.is_empty() and b["built"]:
-			_build_box.add_child(UI.row("✓ %s%s" % [t["nom"], defense], "", Callable(), UI.asset("batiments", code)))
+			effect = CAMP_EFFECTS[code]
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 10)
+		line.add_child(UI.picture(UI.asset("batiments", code), 64))
+		var info := VBoxContainer.new()
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info.add_theme_constant_override("separation", 2)
+		line.add_child(info)
+		var built: bool = not b.is_empty() and b["built"]
+		var head := UI.label("%s%s  %s" % ["✓ " if built else "", t["nom"], effect], 24)
+		info.add_child(head)
+		_build_box.add_child(line)
+		if built:
+			head.add_theme_color_override("font_color", Color(0.6, 1, 0.6))
 			continue
-		var progress := "%d/%d" % [b.get("progress", 0), t["ap_required"]]
-		var detail := "lancé" if not b.is_empty() else "coût : " + _cost_text(t["cost"])
-		if t["requires"] != null and not _is_built(t["requires"]):
-			_build_box.add_child(UI.label("%s%s · après : %s" % [t["nom"], defense, t["requires"]]))
-		elif _at_camp():
-			_build_box.add_child(UI.row("%s%s · %s · %s" % [t["nom"], defense, progress, detail], "+1 PA",
-				_act.bind("action_chantier", {"p_code": code, "p_pa": 1}), UI.asset("batiments", code)))
-		else:
-			_build_box.add_child(UI.label("%s%s · %s · %s" % [t["nom"], defense, progress, detail]))
+		var locked: bool = t["requires"] != null and not _is_built(t["requires"])
+		if locked:
+			info.add_child(UI.label("Après : " + _building_name(t["requires"]), 20))
+			line.modulate = Color(1, 1, 1, 0.45)
+			continue
+		if b.is_empty():
+			info.add_child(UI.costs(t["cost"], _stock_dict(), true))
+		var bar := ProgressBar.new()
+		bar.custom_minimum_size = Vector2(0, 22)
+		bar.max_value = int(t["ap_required"])
+		bar.value = int(b.get("progress", 0))
+		bar.show_percentage = false
+		bar.tooltip_text = "%d/%d PA" % [b.get("progress", 0), t["ap_required"]]
+		info.add_child(bar)
+		var go := _small_button("+1 PA", _act.bind("action_chantier", {"p_code": code, "p_pa": 1}))
+		go.disabled = not _at_camp()
+		line.add_child(go)
+
+
+func _building_name(code: String) -> String:
+	for t: Dictionary in _types:
+		if t["code"] == code:
+			return t["nom"]
+	return UI.nice(code)
 
 
 func _render_crafts() -> void:
@@ -378,7 +468,9 @@ func _render_crafts() -> void:
 		if not r["workshop"] in shops:
 			shops.append(r["workshop"])
 	if not _workshop in shops and not shops.is_empty():
-		_workshop = shops[0]
+		# Par défaut, le premier atelier déjà construit.
+		var ready: Array = shops.filter(_is_built)
+		_workshop = ready[0] if not ready.is_empty() else shops[0]
 	var tabs := HFlowContainer.new()
 	for code: String in shops:
 		var b := Button.new()
@@ -400,60 +492,47 @@ func _render_crafts() -> void:
 
 	var built := _is_built(_workshop)
 	var no_shop_ok: bool = _me.get("role") == "artisan" and _my_role_level() >= 20
-	if not built:
-		_craft_box.add_child(UI.label("%s : à construire dans les chantiers%s." % [_workshop_name(_workshop),
-			" (artisan niveau 20 : tu peux fabriquer sans)" if no_shop_ok else ""], 22))
+	if not built and not no_shop_ok:
+		var warn := UI.label("À construire (onglet Chantiers)", 22)
+		warn.add_theme_color_override("font_color", UI.MESSAGE_COLOR)
+		_craft_box.add_child(warn)
+	var stock := _stock_dict()
 	for r: Dictionary in _recipes:
 		if r["workshop"] != _workshop:
 			continue
-		var output := "+%d défense" % r["quantity"] if r["output"] == "defense" \
-			else "%d %s" % [r["quantity"], UI.nice(r["output"])]
-		var box := VBoxContainer.new()
-		var head := UI.row("%s → %s" % [r["nom"], output], "", Callable(),
-			UI.asset("icones", r["output"]) if r["output"] != "defense" else UI.asset("batiments", "pieux"))
-		var missing := _missing(r["inputs"])
+		var is_defense: bool = r["output"] == "defense"
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 10)
+		line.add_child(UI.picture(UI.asset("batiments", "pieux") if is_defense else UI.asset("icones", r["output"]), 64))
+		var info := VBoxContainer.new()
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info.add_child(UI.label("%s  %s" % [r["nom"], "+%d déf." % r["quantity"] if is_defense else "×%d" % r["quantity"]], 24))
+		info.add_child(UI.costs(r["inputs"], stock, true))
+		line.add_child(info)
 		var level := int(r.get("artisan_level", 0))
 		var locked: bool = level > 0 and not (_me.get("role") == "artisan" and _my_role_level() >= level)
-		var reason := ""
+		# Le bouton dit directement ce qui bloque, sans ligne d'explication.
+		var label := "Fabriquer"
 		if locked:
-			reason = "Artisan niveau %d" % level
+			label = "Artisan %d" % level
 		elif not built and not no_shop_ok:
-			reason = "Atelier à construire"
-		elif missing != "":
-			reason = "Manque : " + missing
+			label = "Atelier"
 		elif not _at_camp():
-			reason = "Au camp seulement"
-		var b := _small_button("Fabriquer", _act.bind("action_fabriquer", {"p_recipe": r["code"]}))
-		b.disabled = reason != ""
-		head.add_child(b)
-		box.add_child(head)
-		box.add_child(_inputs_row(r["inputs"], reason))
+			label = "Au camp"
+		var b := _small_button(label, _act.bind("action_fabriquer", {"p_recipe": r["code"]}))
+		b.custom_minimum_size = Vector2(150, 60)
+		b.disabled = label != "Fabriquer" or _missing(r["inputs"]) != ""
+		line.add_child(b)
 		if locked:
-			box.modulate = Color(1, 1, 1, 0.5)
-		_craft_box.add_child(box)
+			line.modulate = Color(1, 1, 1, 0.5)
+		_craft_box.add_child(line)
 
 
-## Ligne des ingrédients avec leurs icônes et ce qui manque.
-func _inputs_row(inputs: Dictionary, reason: String) -> HFlowContainer:
-	var row := HFlowContainer.new()
-	for k: String in inputs:
-		var pic := TextureRect.new()
-		pic.texture = UI.asset("icones", k)
-		pic.custom_minimum_size = Vector2(36, 36)
-		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		row.add_child(pic)
-		var l := UI.label("%d %s  " % [inputs[k], UI.nice(k)], 20)
-		l.autowrap_mode = TextServer.AUTOWRAP_OFF
-		if _stock_qty(k) < int(inputs[k]):
-			l.add_theme_color_override("font_color", Color(1, 0.55, 0.45))
-		row.add_child(l)
-	if reason != "":
-		var r := UI.label("· " + reason, 20)
-		r.autowrap_mode = TextServer.AUTOWRAP_OFF
-		r.modulate = Color(1, 1, 1, 0.7)
-		row.add_child(r)
-	return row
+func _stock_dict() -> Dictionary:
+	var d := {}
+	for s: Dictionary in _stock:
+		d[s["resource"]] = int(s["quantity"])
+	return d
 
 
 func _missing(inputs: Dictionary) -> String:
@@ -473,10 +552,7 @@ func _stock_qty(resource: String) -> int:
 
 
 func _workshop_name(code: String) -> String:
-	for t: Dictionary in _types:
-		if t["code"] == code:
-			return t["nom"]
-	return UI.nice(code)
+	return _building_name(code)
 
 
 func _my_role_level() -> int:
@@ -486,11 +562,13 @@ func _my_role_level() -> int:
 func _render_members() -> void:
 	UI.clear(_members_box)
 	for m: Dictionary in _members:
-		var state := "vivant" if m["alive"] else "sorti (jour %d)" % m["died_on_day"]
-		var guard := " · de garde" if m["alive"] and m["on_guard"] else ""
-		var line := UI.row("%s · %s niv. %d · %s%s" % [
-			_pseudos.get(m["player_id"], "?"), ROLE_NAMES.get(m["role"], m["role"]), _role_level(m), state, guard],
-			"", Callable(), UI.asset("roles", m["role"]))
+		var text := "%s · niv. %d" % [_pseudos.get(m["player_id"], "?"), _role_level(m)]
+		if not m["alive"]:
+			text += " · † J%d" % m["died_on_day"]
+		elif m["on_guard"]:
+			text += " · de garde"
+		var line := UI.row(text, "", Callable(), UI.asset("roles", m["role"]))
+		line.tooltip_text = ROLE_NAMES.get(m["role"], m["role"])
 		if not m["alive"]:
 			line.modulate = Color(1, 1, 1, 0.45)
 		_members_box.add_child(line)
@@ -501,7 +579,10 @@ func _render_journal() -> void:
 	if _journal.is_empty():
 		_journal_box.add_child(UI.label("Rien pour l'instant.", 22))
 	for j: Dictionary in _journal:
-		_journal_box.add_child(UI.label("J%d · %s" % [j["day"], _journal_text(j)], 22))
+		var l := UI.label("J%d · %s" % [j["day"], _journal_text(j)], 22)
+		if j["kind"] in ["attaque", "mort", "fin"]:
+			l.add_theme_color_override("font_color", UI.MESSAGE_COLOR)
+		_journal_box.add_child(l)
 
 
 func _journal_text(j: Dictionary) -> String:
@@ -515,9 +596,9 @@ func _journal_text(j: Dictionary) -> String:
 		"attaque":
 			var deaths := int(d.get("morts_soif", 0)) + int(d.get("morts_dehors", 0)) + int(d.get("morts_attaque", 0))
 			var fury := int(d.get("morts_cumules", 0))
-			return "Attaque de %d contre une défense de %d%s. Morts : %d. Survivants : %d" % [
+			return "Attaque %d contre %d%s · † %d · %d survivants" % [
 				d.get("attaque", 0), d.get("defense", 0),
-				" (fureur de %d mort%s)" % [fury, "s" if fury > 1 else ""] if fury > 0 else "",
+				" (fureur +%d)" % fury if fury > 0 else "",
 				deaths, d.get("survivants", 0)]
 		"depot":
 			return "%s dépose %d %s" % [who, d.get("quantite", 0), UI.nice(d.get("ressource", ""))]
@@ -568,21 +649,21 @@ func _result_text(function_name: String, r: Dictionary) -> String:
 	var d: Variant = r["data"]
 	match function_name:
 		"action_fouiller":
-			return "Tu trouves : %s." % UI.nice(d["trouve"]) if d["trouve"] != null else "Tu ne trouves rien."
+			return "+1 %s" % UI.nice(d["trouve"]) if d["trouve"] != null else "Rien trouvé."
 		"action_recolter":
-			return "Tu récoltes : %s." % UI.nice(d["recolte"])
+			return "+1 %s" % UI.nice(d["recolte"])
 		"action_chantier":
-			return "Chantier terminé !" if d["termine"] else "Chantier : %d/%d." % [d["progression"], d["requis"]]
+			return "Terminé !" if d["termine"] else "%d/%d" % [d["progression"], d["requis"]]
 		"action_fabriquer":
-			return "Fabriqué."
+			return "Fabriqué !"
 		"prevision_attaque":
-			return "La tour de guet annonce une attaque de %d cette nuit." % d
+			return "Attaque prévue : %d" % d
 		"action_competence", "action_eclat":
 			if d is Dictionary and d.has("trouve"):
-				return "Tu trouves : %s." % UI.nice(d["trouve"]) if d["trouve"] != null else "Tu ne trouves rien."
-			return "C'est fait."
+				return "+1 %s" % UI.nice(d["trouve"]) if d["trouve"] != null else "Rien trouvé."
+			return "✓"
 		"action_retraite":
-			return "Retraite : %d pour sur %d vivants." % [d["pour"], d["vivants"]]
+			return "Retraite %d/%d" % [d["pour"], d["vivants"]]
 	return ""
 
 

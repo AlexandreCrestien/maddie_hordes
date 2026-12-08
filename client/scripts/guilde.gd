@@ -1,7 +1,8 @@
 extends Control
-## Écran de guilde. Sans guilde : invitations, création, liste des guildes.
-## Avec une guilde : message du jour, suivi des expéditions, lancement (officiers), membres,
-## demandes, banque et journal. Toutes les règles sont vérifiées par le serveur.
+## Écran de guilde. Sans guilde : invitations, création, liste des guildes (une seule page).
+## Avec une guilde, en onglets : Guilde (message du jour, QG, journal), Expéditions (suivi,
+## lancement), Chat, Membres (membres, demandes), Banque (banque, atelier).
+## Toutes les règles sont vérifiées par le serveur.
 
 const RANK_NAMES := {"chef": "Chef", "officier": "Officier", "membre": "Membre"}
 const ZONES := ["foret", "mine"]
@@ -19,8 +20,9 @@ const ROLE_NAMES := {
 var _info: Dictionary = {}
 var _suivi: Array = []
 var _atelier: Array = []
-var _col: VBoxContainer
+var _screen: Dictionary = {}
 var _message: Label
+## Page en cours de remplissage (les fonctions _render_* y ajoutent leurs lignes).
 var _body: VBoxContainer
 var _busy := false
 var _chat_box: VBoxContainer
@@ -28,16 +30,15 @@ var _chat_timer: Timer
 
 
 func _ready() -> void:
-	_col = UI.screen(self)
-	_col.add_child(UI.title("Guilde"))
-	_message = UI.label("")
-	_message.add_theme_color_override("font_color", Color(1, 0.85, 0.6))
-	_col.add_child(_message)
-	_body = VBoxContainer.new()
-	_body.add_theme_constant_override("separation", 14)
-	_col.add_child(_body)
-	_col.add_child(UI.button("Actualiser", refresh))
-	_col.add_child(UI.button("Retour aux expéditions", _back))
+	_screen = UI.tabbed_screen(self, "Guilde", _back, [
+		["Guilde", UI.asset("batiments", "tour_de_guet")],
+		["Expéditions", UI.asset("tuiles", "camp")],
+		["Chat", UI.asset("roles", "intendant")],
+		["Membres", UI.asset("roles", "garde")],
+		["Banque", UI.asset("icones", "minerai_rare")],
+	])
+	_message = _screen["message"]
+	_body = _page(0)
 	_chat_timer = Timer.new()
 	_chat_timer.wait_time = 10.0
 	_chat_timer.timeout.connect(_refresh_chat)
@@ -60,15 +61,36 @@ func refresh() -> void:
 		var a := await Supabase.call_rpc("guilde_atelier")
 		if a["ok"]:
 			_atelier = a["data"]
-	UI.clear(_body)
+	for page: VBoxContainer in _screen["pages"]:
+		UI.clear(page)
+	_body = _page(0)
 	_chat_box = null
-	if _info.get("guilde") == null:
+	var has_guild: bool = _info.get("guilde") != null
+	var tab_bar := (_screen["buttons"][0] as Button).get_parent() as Control
+	tab_bar.visible = has_guild
+	if not has_guild:
+		UI.select_tab(_screen, 0)
+	(_screen["title"] as Label).text = "Guilde"
+	if not has_guild:
 		_chat_timer.stop()
 		_render_without_guild()
 	else:
 		_render_guild()
 		_chat_timer.start()
 		await _refresh_chat()
+
+
+func _page(index: int) -> VBoxContainer:
+	return (_screen["pages"] as Array)[index]
+
+
+## Pour les captures d'écran (tests/captures.gd).
+func tab_count() -> int:
+	return (_screen["pages"] as Array).size()
+
+
+func show_tab(index: int) -> void:
+	UI.select_tab(_screen, index)
 
 
 # --- Sans guilde ----------------------------------------------------------------
@@ -79,14 +101,15 @@ func _render_without_guild() -> void:
 		_body.add_child(UI.section("Invitations"))
 		for inv: Dictionary in invitations:
 			var id: String = inv["guild_id"]
-			_body.add_child(UI.row("%s [%s]" % [inv["nom"], inv["tag"]], "Accepter",
-				_call.bind("guilde_demander", {"p_guild_id": id})))
-			_body.add_child(UI.button("Refuser %s" % inv["nom"],
+			var line := UI.row("%s [%s]" % [inv["nom"], inv["tag"]], "Accepter",
+				_call.bind("guilde_demander", {"p_guild_id": id}))
+			line.add_child(_small_button("Refuser",
 				_call.bind("guilde_refuser", {"p_guild_id": id, "p_player_id": Supabase.user_id})))
+			_body.add_child(line)
 
 	_body.add_child(UI.section("Créer une guilde"))
 	var name_in := UI.input("Nom de la guilde")
-	var tag_in := UI.input("Tag (3 ou 4 lettres)")
+	var tag_in := UI.input("Tag (3-4 lettres)")
 	_body.add_child(name_in)
 	_body.add_child(tag_in)
 	_body.add_child(UI.button("Créer", func() -> void:
@@ -98,9 +121,9 @@ func _render_without_guild() -> void:
 	if guilds.is_empty():
 		_body.add_child(UI.label("Aucune guilde pour le moment."))
 	for g: Dictionary in guilds:
-		var text := "%s [%s] · %d membres · %d de réputation" % [g["nom"], g["tag"], g["membres"], g.get("reputation", 0)]
+		var text := "%s [%s] · %d membres" % [g["nom"], g["tag"], g["membres"]]
 		if g["id"] in asked:
-			_body.add_child(UI.label(text + " · demande envoyée"))
+			_body.add_child(UI.label(text + " · ✓ demandé"))
 		else:
 			_body.add_child(UI.row(text, "Demander", _call.bind("guilde_demander", {"p_guild_id": g["id"]})))
 
@@ -112,42 +135,53 @@ func _render_guild() -> void:
 	var rank: String = _info["mon_rang"]
 	var officer := rank in ["chef", "officier"]
 	var members: Array = _info.get("membres", [])
-	_body.add_child(UI.section("%s [%s]" % [g["nom"], g["tag"]]))
-	_body.add_child(UI.label("Ton rang : %s · %d/%d membres · Réputation %d" % [
-		RANK_NAMES.get(rank, rank), members.size(), int(g["taille_max"]), int(g.get("reputation", 0))]))
-	if str(g["motd"]) != "":
-		_body.add_child(UI.label("« %s »" % g["motd"]))
+	(_screen["title"] as Label).text = "%s [%s]" % [g["nom"], g["tag"]]
+	_body = _page(0)
+	_body.add_child(UI.label("%s · %d/%d membres · %d réputation" % [
+		RANK_NAMES.get(rank, rank), members.size(), int(g["taille_max"]), int(g.get("reputation", 0))], 22))
 	if rank == "chef":
+		var line := HBoxContainer.new()
 		var motd_in := UI.input("Message du jour")
 		motd_in.text = g["motd"]
-		_body.add_child(motd_in)
-		_body.add_child(UI.button("Publier le message", func() -> void:
-			_call("guilde_message_du_jour", {"p_text": motd_in.text})))
-
-	_render_tracking()
-	_render_chat()
+		motd_in.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(motd_in)
+		var publish := UI.button("Publier", func() -> void:
+			_call("guilde_message_du_jour", {"p_text": motd_in.text}))
+		publish.custom_minimum_size = Vector2(140, UI.BUTTON_HEIGHT)
+		line.add_child(publish)
+		_body.add_child(line)
+	elif str(g["motd"]) != "":
+		var motd := UI.label("« %s »" % g["motd"])
+		motd.add_theme_color_override("font_color", UI.MESSAGE_COLOR)
+		_body.add_child(motd)
 	_render_hq(rank)
-	if officer:
-		_render_launch()
-	_render_members(rank)
-	if officer:
-		_render_requests()
-	_render_bank()
-	_render_workshop(officer)
 	_render_journal()
 	_body.add_child(UI.button("Quitter la guilde", _call.bind("guilde_quitter", {})))
 
+	_body = _page(1)
+	_render_tracking()
+	if officer:
+		_render_launch()
+	_body = _page(2)
+	_render_chat()
+	_body = _page(3)
+	_render_members(rank)
+	if officer:
+		_render_requests()
+	_body = _page(4)
+	_render_bank()
+	_render_workshop(officer)
+
 
 func _render_tracking() -> void:
-	_body.add_child(UI.section("Expéditions de la guilde"))
 	if _suivi.is_empty():
-		_body.add_child(UI.label("Aucune expédition pour le moment."))
+		_body.add_child(UI.label("Aucune expédition.", 22))
 	for e: Dictionary in _suivi:
 		var box := VBoxContainer.new()
 		var status: String = e["statut"]
 		var head := "%s · %s" % [ZONE_NAMES.get(e["zone"], e["zone"]), STATUS_NAMES.get(status, status)]
 		if status == "en_cours":
-			head += " · jour %d/%d" % [e["jour"], e["jours_max"]]
+			head = "%s · J%d/%d" % [ZONE_NAMES.get(e["zone"], e["zone"]), e["jour"], e["jours_max"]]
 		elif status == "terminee" and e.get("fin") != null:
 			head += " (%s)" % END_REASONS.get(e["fin"], e["fin"])
 		var title := UI.label(head, UI.FONT_SIZE + 2)
@@ -157,14 +191,19 @@ func _render_tracking() -> void:
 		var members: Array = e.get("membres", [])
 		var lines: PackedStringArray = []
 		if status == "inscription":
-			lines.append("%d/%d inscrits · départ %s si 5 inscrits ou plus" % [
+			lines.append("%d/%d inscrits · départ %s (5 minimum)" % [
 				members.size(), e["places"], _when(e.get("fin_inscriptions"))])
 		elif status == "en_cours":
-			lines.append("Vivants %d · Morts %d · %s au camp : %d" % [
-				e["vivants"], e["morts"], UI.nice(e["ressource_rare"]), e["rare_au_camp"]])
-			lines.append("Prochaine attaque : %s" % _when(e.get("prochaine_nuit")))
+			var stats := HFlowContainer.new()
+			stats.add_theme_constant_override("h_separation", 18)
+			stats.add_child(UI.chip(null, "%d vivants" % e["vivants"]))
+			if int(e["morts"]) > 0:
+				stats.add_child(UI.chip(null, "† %d" % e["morts"]))
+			stats.add_child(UI.chip(UI.asset("icones", e["ressource_rare"]), "%d" % e["rare_au_camp"]))
 			if int(e["votes_retraite"]) > 0:
-				lines.append("Retraite : %d/%d pour" % [e["votes_retraite"], e["vivants"]])
+				stats.add_child(UI.chip(null, "Retraite %d/%d" % [e["votes_retraite"], e["vivants"]], Color(1, 0.7, 0.5)))
+			box.add_child(stats)
+			lines.append("Attaque %s" % _when(e.get("prochaine_nuit")))
 		elif status == "terminee":
 			lines.append("%d survivant%s · %d mort%s" % [e["vivants"], "s" if int(e["vivants"]) > 1 else "",
 				e["morts"], "s" if int(e["morts"]) > 1 else ""])
@@ -174,13 +213,14 @@ func _render_tracking() -> void:
 		for m: Dictionary in members:
 			var state := "inscrit"
 			if status == "en_cours":
-				state = "mort" if not m["vivant"] else ("a agi aujourd'hui" if m["a_agi"] else "n'a pas encore agi")
+				state = "†" if not m["vivant"] else ("✓ a joué" if m["a_agi"] else "pas joué")
 			elif status == "terminee":
-				state = "rentré" if m["vivant"] else "mort"
+				state = "rentré" if m["vivant"] else "†"
 			if status == "en_cours" and m["vivant"] and not m["au_camp"]:
-				state += ", hors du camp"
-			var line := UI.row("%s%s · %s · %s" % [m["pseudo"], " (renfort)" if m["renfort"] else "",
-				ROLE_NAMES.get(m["role"], m["role"]), state], "", Callable(), UI.asset("roles", m["role"]))
+				state += " · dehors"
+			var line := UI.row("%s%s · %s" % [m["pseudo"], " (renfort)" if m["renfort"] else "", state],
+				"", Callable(), UI.asset("roles", m["role"]))
+			line.tooltip_text = ROLE_NAMES.get(m["role"], m["role"])
 			if not m["vivant"]:
 				line.modulate = Color(1, 1, 1, 0.45)
 			box.add_child(line)
@@ -188,7 +228,7 @@ func _render_tracking() -> void:
 
 
 func _render_launch() -> void:
-	_body.add_child(UI.section("Lancer une expédition"))
+	_body.add_child(UI.section("Nouvelle expédition"))
 	var zone := _option(ZONES.map(func(z: String) -> String: return ZONE_NAMES[z]))
 	var days := _option(DURATIONS.map(func(d: int) -> String: return "%d jours" % d))
 	var size := SpinBox.new()
@@ -201,18 +241,17 @@ func _render_launch() -> void:
 	_body.add_child(zone)
 	_body.add_child(days)
 	_body.add_child(size)
-	_body.add_child(UI.label("Les inscriptions durent au moins 24 h et l'expédition part au minuit suivant.", 20))
-	_body.add_child(UI.button("Lancer les inscriptions", func() -> void:
+	_body.add_child(UI.label("Inscriptions 24 h, départ à minuit.", 20))
+	_body.add_child(UI.button("Ouvrir les inscriptions", func() -> void:
 		_call("guilde_lancer_expedition", {"p_zone": ZONES[zone.selected],
 			"p_max_days": DURATIONS[days.selected], "p_max_players": int(size.value)})))
 
 
 func _render_chat() -> void:
-	_body.add_child(UI.section("Chat de guilde"))
 	_chat_box = VBoxContainer.new()
 	_body.add_child(_chat_box)
 	var line := HBoxContainer.new()
-	var msg_in := UI.input("Écrire à la guilde")
+	var msg_in := UI.input("Message")
 	msg_in.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(msg_in)
 	var send := func() -> void:
@@ -249,20 +288,23 @@ func _refresh_chat() -> void:
 func _render_hq(rank: String) -> void:
 	var qg: Dictionary = _info.get("qg", {})
 	var level := int(_info["guilde"]["niveau_qg"])
-	_body.add_child(UI.section("Quartier général · niveau %d/5" % level))
+	_body.add_child(UI.section("QG · niveau %d/5" % level))
 	_body.add_child(UI.label(str(qg.get("actuel", "")), 22))
 	var next: Variant = qg.get("suivant")
 	if next is Dictionary:
-		_body.add_child(UI.label("Niveau %d : %s. Coût : %d ressources rares (%d en banque)." % [
-			next["niveau"], next["description"], next["cout"], qg.get("rare_en_banque", 0)], 22))
+		var line := HBoxContainer.new()
+		var l := UI.label("Niv. %d : %s" % [next["niveau"], next["description"]], 22)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(l)
+		var have := int(qg.get("rare_en_banque", 0))
+		line.add_child(UI.chip(UI.asset("icones", "minerai_rare"), "%d/%d" % [have, next["cout"]],
+			Color.WHITE if have >= int(next["cout"]) else Color(1, 0.55, 0.45)))
+		_body.add_child(line)
 		if rank == "chef":
-			_body.add_child(UI.button("Améliorer le quartier général", _call.bind("guilde_ameliorer_qg", {})))
-	else:
-		_body.add_child(UI.label("Niveau maximum atteint.", 22))
+			_body.add_child(UI.button("Améliorer", _call.bind("guilde_ameliorer_qg", {})))
 
 
 func _render_members(rank: String) -> void:
-	_body.add_child(UI.section("Membres"))
 	for m: Dictionary in _info.get("membres", []):
 		var id: String = m["id"]
 		var text := "%s · %s" % [m["pseudo"], RANK_NAMES.get(m["rang"], m["rang"])]
@@ -272,7 +314,7 @@ func _render_members(rank: String) -> void:
 		var buttons := HBoxContainer.new()
 		if rank == "chef":
 			var next := "membre" if m["rang"] == "officier" else "officier"
-			buttons.add_child(_small_button("Nommer %s" % RANK_NAMES[next].to_lower(),
+			buttons.add_child(_small_button("Promouvoir" if next == "officier" else "Rétrograder",
 				_call.bind("guilde_promouvoir", {"p_player_id": id, "p_rank": next})))
 		var can_kick: bool = (rank == "chef" and m["rang"] != "chef") or (rank == "officier" and m["rang"] == "membre")
 		if can_kick:
@@ -286,43 +328,54 @@ func _render_members(rank: String) -> void:
 
 
 func _render_requests() -> void:
-	_body.add_child(UI.section("Demandes et invitations"))
-	var invite_in := UI.input("Pseudo à inviter")
-	_body.add_child(invite_in)
-	_body.add_child(UI.button("Inviter", func() -> void: _call("guilde_inviter", {"p_pseudo": invite_in.text})))
+	_body.add_child(UI.section("Recrutement"))
+	var line := HBoxContainer.new()
+	var invite_in := UI.input("Pseudo")
+	invite_in.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(invite_in)
+	var invite := UI.button("Inviter", func() -> void: _call("guilde_inviter", {"p_pseudo": invite_in.text}))
+	invite.custom_minimum_size = Vector2(140, UI.BUTTON_HEIGHT)
+	line.add_child(invite)
+	_body.add_child(line)
 	var guild_id: String = _info["guilde"]["id"]
 	for r: Dictionary in _info.get("demandes", []):
 		var params := {"p_guild_id": guild_id, "p_player_id": r["id"]}
 		if r["type"] == "demande":
-			_body.add_child(UI.row("%s demande à entrer" % r["pseudo"], "Accepter",
-				_call.bind("guilde_accepter", {"p_player_id": r["id"]})))
-			_body.add_child(UI.button("Refuser %s" % r["pseudo"], _call.bind("guilde_refuser", params)))
+			var ask := HBoxContainer.new()
+			var who := UI.label("%s veut entrer" % r["pseudo"])
+			who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			ask.add_child(who)
+			ask.add_child(_small_button("Accepter", _call.bind("guilde_accepter", {"p_player_id": r["id"]})))
+			ask.add_child(_small_button("Refuser", _call.bind("guilde_refuser", params)))
+			_body.add_child(ask)
 		else:
-			_body.add_child(UI.row("%s est invité" % r["pseudo"], "Annuler", _call.bind("guilde_refuser", params)))
+			_body.add_child(UI.row("%s · invité" % r["pseudo"], "Annuler", _call.bind("guilde_refuser", params)))
 
 
 func _render_bank() -> void:
-	_body.add_child(UI.section("Banque de guilde"))
+	_body.add_child(UI.section("Banque"))
 	var bank: Dictionary = _info.get("banque", {})
 	if bank.is_empty():
-		_body.add_child(UI.label("Vide. Les ressources rapportées par les expéditions arrivent ici."))
-	for res: String in bank:
-		_body.add_child(UI.row("%s : %d" % [UI.nice(res), bank[res]], "", Callable(), UI.asset("icones", res)))
+		_body.add_child(UI.label("Vide.", 22))
+	else:
+		_body.add_child(UI.costs(bank))
 
 
 func _render_workshop(officer: bool) -> void:
-	_body.add_child(UI.section("Atelier de guilde"))
-	_body.add_child(UI.label("Les officiers transforment les ressources de la banque en équipement pour un membre "
-		+ "ou en améliorations permanentes pour les expéditions de la guilde.", 20))
+	_body.add_child(UI.section("Atelier"))
 	var pseudos: Array = (_info.get("membres", []) as Array).map(func(m: Dictionary) -> String: return m["pseudo"])
 	for r: Dictionary in _atelier:
-		var parts: PackedStringArray = []
 		var bank: Dictionary = _info.get("banque", {})
-		for k: String in r["ingredients"]:
-			parts.append("%d %s (%d)" % [r["ingredients"][k], UI.nice(k), int(bank.get(k, 0))])
 		var is_item: bool = r["type"] == "objet"
 		var title := "%s%s" % ["✓ " if r["construite"] else "", r["nom"]]
-		var line := UI.row(title, "", Callable(), UI.asset("icones", str(r["code"]).trim_prefix("g_")))
+		var line := HBoxContainer.new()
+		line.add_child(UI.picture(UI.asset("icones", str(r["code"]).trim_prefix("g_")), 56))
+		var info := VBoxContainer.new()
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var lock := "" if r["debloquee"] else " · QG %d" % r["niveau_qg"]
+		info.add_child(UI.label("%s\n%s%s" % [title, r["effet"], lock], 22))
+		info.add_child(UI.costs(r["ingredients"], bank, true))
+		line.add_child(info)
 		var for_whom: OptionButton = null
 		if officer and not r["construite"]:
 			if is_item:
@@ -341,12 +394,10 @@ func _render_workshop(officer: bool) -> void:
 		if not r["debloquee"]:
 			line.modulate = Color(1, 1, 1, 0.5)
 		_body.add_child(line)
-		var lock := "" if r["debloquee"] else " · QG niveau %d" % r["niveau_qg"]
-		_body.add_child(UI.label("     %s · %s%s" % [r["effet"], ", ".join(parts), lock], 20))
 
 
 func _render_journal() -> void:
-	_body.add_child(UI.section("Journal de guilde"))
+	_body.add_child(UI.section("Journal"))
 	var journal: Array = _info.get("journal", [])
 	if journal.is_empty():
 		_body.add_child(UI.label("Rien pour l'instant.", 22))

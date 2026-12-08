@@ -21,8 +21,7 @@ func _ready() -> void:
 	_body = VBoxContainer.new()
 	_body.add_theme_constant_override("separation", 12)
 	col.add_child(_body)
-	col.add_child(UI.button("Actualiser", refresh))
-	col.add_child(UI.button("Retour aux expéditions", _back))
+	col.add_child(UI.button("Retour", _back))
 	await refresh()
 
 
@@ -52,11 +51,10 @@ func refresh() -> void:
 	var items: Array = _data.get("objets", [])
 	_body.add_child(UI.section("Objets"))
 	if items.is_empty():
-		_body.add_child(UI.label("Rien encore. Les survivants rapportent des trophées de chaque expédition, "
-			+ "et une trouvaille rare s'ils tiennent jusqu'au bout.", 22))
+		_body.add_child(UI.label("Vide. Survis à une expédition pour rapporter des trophées.", 22))
 	for it: Dictionary in items:
 		var kind: String = {"trouvaille": "trouvaille", "trophee": "trophée", "equipement": "équipement"}.get(it["type"], "")
-		var line := UI.row("%s × %d (%s, %d écus)" % [it["nom"], it["quantite"], kind, it["valeur"]],
+		var line := UI.row("%s ×%d · %d écus" % [it["nom"], it["quantite"], it["valeur"]],
 			"", Callable(), UI.asset("icones", it["code"]))
 		if _equip_effects.has(it["code"]):
 			if _equipped == it["code"]:
@@ -67,7 +65,7 @@ func refresh() -> void:
 		_body.add_child(line)
 		if _equip_effects.has(it["code"]):
 			_body.add_child(UI.label("     %s%s" % [_equip_effects[it["code"]],
-				" · équipé pour la prochaine expédition (perdu si tu meurs)" if _equipped == it["code"] else ""], 20))
+				" · ✓ équipé (perdu si tu meurs)" if _equipped == it["code"] else ""], 20))
 
 	_render_workshop(items)
 
@@ -78,7 +76,6 @@ func refresh() -> void:
 
 func _render_workshop(items: Array) -> void:
 	_body.add_child(UI.section("Atelier personnel"))
-	_body.add_child(UI.label("Transforme tes trophées en équipement à emporter en expédition.", 20))
 	var owned := {}
 	for it: Dictionary in items:
 		owned[it["code"]] = int(it["quantite"])
@@ -109,9 +106,9 @@ func _small(text: String, on_pressed: Callable) -> Button:
 
 func _render_trades() -> void:
 	var trades: Array = _data.get("echanges", [])
-	_body.add_child(UI.section("Échanges en cours"))
 	if trades.is_empty():
-		_body.add_child(UI.label("Aucun.", 22))
+		return
+	_body.add_child(UI.section("Échanges"))
 	for t: Dictionary in trades:
 		var want: PackedStringArray = []
 		if t.get("demande") != null:

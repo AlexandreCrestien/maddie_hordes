@@ -40,7 +40,7 @@ func _ready() -> void:
 	_body = VBoxContainer.new()
 	_body.add_theme_constant_override("separation", 10)
 	col.add_child(_body)
-	col.add_child(UI.button("Retour aux expéditions", _back))
+	col.add_child(UI.button("Retour", _back))
 	await refresh()
 
 
@@ -63,15 +63,21 @@ func refresh() -> void:
 
 
 func _render_upgrades(level: int) -> void:
-	_body.add_child(UI.section("Améliorations du compte"))
+	# Seulement les paliers atteints et le prochain, pas toute la liste.
+	_body.add_child(UI.section("Bonus du compte"))
+	var shown_next := false
 	for u: Array in UPGRADES:
-		var l := UI.label("Niv. %d · %s" % [u[0], u[1]], 22)
 		if level < int(u[0]):
-			l.modulate = Color(1, 1, 1, 0.4)
+			if shown_next:
+				break
+			shown_next = true
+		var l := UI.label("%s Niv. %d · %s" % ["✓" if level >= int(u[0]) else "→", u[0], u[1]], 22)
+		if level < int(u[0]):
+			l.modulate = Color(1, 1, 1, 0.5)
 		_body.add_child(l)
 	var eclats := int(_data.get("eclats", 0)) + int(_data.get("bonus_eclat", 0))
 	if eclats > 0:
-		_body.add_child(UI.label("Actions d'éclat à la prochaine expédition : %d" % eclats, 22))
+		_body.add_child(UI.label("✦ %d action%s d'éclat" % [eclats, "s" if eclats > 1 else ""], 22))
 
 	var titles: Array = _data.get("titres", [])
 	if level >= 5 and not titles.is_empty():
@@ -89,7 +95,7 @@ func _render_upgrades(level: int) -> void:
 
 	var slots := int(_data.get("depart_places", 0))
 	if slots > 0:
-		_body.add_child(UI.label("Objets de départ (%d au choix) :" % slots, 22))
+		_body.add_child(UI.label("Objets de départ (%d) :" % slots, 22))
 		var chosen: Array = _data.get("depart", [])
 		var row := HBoxContainer.new()
 		for item: String in START_ITEMS:
@@ -108,7 +114,7 @@ func _render_upgrades(level: int) -> void:
 		_body.add_child(row)
 	var items: Array = _data.get("objets_depart", [])
 	if not items.is_empty():
-		_body.add_child(UI.label("Au départ, ton sac contiendra : %s" % ", ".join(items.map(UI.nice)), 22))
+		_body.add_child(UI.label("Sac de départ : %s" % ", ".join(items.map(UI.nice)), 22))
 
 
 func _render_roles() -> void:
@@ -116,14 +122,14 @@ func _render_roles() -> void:
 	for m: Dictionary in _data.get("metiers", []):
 		var role: String = m["role"]
 		var lvl := int(m["niveau"])
-		_body.add_child(UI.row("%s · niveau %d" % [ROLE_NAMES[role], lvl], "", Callable(), UI.asset("roles", role)))
+		_body.add_child(UI.row("%s · niv. %d" % [ROLE_NAMES[role], lvl], "", Callable(), UI.asset("roles", role)))
 		_body.add_child(_bar(int(m["xp"]), int(m["xp_niveau"]), m.get("xp_suivant")))
 		var perks: Array = PERKS[role]
 		var next := mini(lvl / 10, 4)
-		if lvl >= 10:
-			_body.add_child(UI.label("Acquis : %s" % " · ".join(perks.slice(0, mini(lvl / 10, 5))), 20))
 		if lvl < 50:
-			_body.add_child(UI.label("Niveau %d : %s" % [(next + 1) * 10, perks[next]], 20))
+			var l := UI.label("→ niv. %d : %s" % [(next + 1) * 10, perks[next]], 20)
+			l.modulate = Color(1, 1, 1, 0.7)
+			_body.add_child(l)
 
 
 func _render_achievements() -> void:
@@ -135,7 +141,7 @@ func _render_achievements() -> void:
 			text += " · « %s »" % a["titre"]
 		var next: Variant = a.get("prochain")
 		if next is Dictionary:
-			text += "\n     Prochain : %d (« %s »)" % [next["seuil"], next["titre"]]
+			text += " → %d" % next["seuil"]
 		var l := UI.label(text, 22)
 		if tier == 0:
 			l.modulate = Color(1, 1, 1, 0.55)
