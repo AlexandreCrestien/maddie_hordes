@@ -7,16 +7,17 @@ var _status: Label
 
 func _ready() -> void:
 	var col := UI.screen(self)
-	col.add_child(UI.title("Classement des guildes"))
-	col.add_child(UI.label("Réputation gagnée cette semaine : jours tenus, ressource rare rapportée, "
-		+ "bonus si personne n'est mort.", 22))
+	col.add_child(UI.title("Classement"))
+	var hint := UI.label("Réputation de la semaine", 22)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.modulate = Color(1, 1, 1, 0.7)
+	col.add_child(hint)
 	_status = UI.label("")
 	col.add_child(_status)
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 10)
 	col.add_child(_list)
-	col.add_child(UI.button("Actualiser", refresh))
-	col.add_child(UI.button("Retour aux expéditions", _back))
+	col.add_child(UI.button("Retour", _back))
 	await refresh()
 
 
@@ -31,7 +32,7 @@ func refresh() -> void:
 		_list.add_child(UI.label("Aucune guilde pour le moment."))
 	var rank := 1
 	for g: Dictionary in rows:
-		var l := UI.label("%d. %s [%s]\n     %d cette semaine · %d au total · QG niveau %d · %d membres" % [
+		var l := UI.label("%d. %s [%s] · %d\n     total %d · QG %d · %d membres" % [
 			rank, g["nom"], g["tag"], g["semaine"], g["total"], g["niveau_qg"], g["membres"]])
 		if rank <= 3:
 			l.add_theme_color_override("font_color", [Color(1, 0.84, 0.35), Color(0.85, 0.85, 0.9),

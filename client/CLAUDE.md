@@ -9,3 +9,10 @@
 
 ## Export Android
 Voir `docs/android.md`. Export : `$GODOT_PATH --headless --path client --export-debug Android ../build/maddie.apk`.
+
+## Interface
+- Peu de texte : icônes, chiffres et libellés de 1 ou 2 mots. Un bouton désactivé dit ce qui bloque
+  (« Au camp », « Artisan 20 ») au lieu d'une ligne d'explication.
+- Écrans chargés en onglets avec `UI.tabbed_screen` (barre du bas), pas une longue page à défiler.
+- Captures hors ligne avec données fictives (sans serveur, fenêtre requise) :
+  `xvfb-run $GODOT_PATH --rendering-driver opengl3 --path client res://tests/captures.tscn -- /tmp/captures`
