@@ -1,0 +1,83 @@
+# Construit la version web du jeu (export Godot « Web ») et la publie sur GitHub Pages
+# à chaque modification du client fusionnée dans main.
+# Prérequis, une seule fois : Settings > Pages > Build and deployment > Source = « GitHub Actions ».
+# Le serveur visé est le projet Supabase en ligne. Pour en changer, créer les variables de dépôt
+# SUPABASE_URL et SUPABASE_PUBLISHABLE_KEY (Settings > Secrets and variables > Actions > Variables).
+# La clé publiable (ou anon) est publique par nature : jamais la clé secrète ici.
+name: Version web
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "client/**"
+      - ".github/workflows/version-web.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: version-web
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.6.2"
+  SUPABASE_URL: ${{ vars.SUPABASE_URL || 'https://mvravhzicuqansrotzav.supabase.co' }}
+  SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_xQfVpkgQAVUMiojy6nf-jg_QR5emavh' }}
+
+jobs:
+  construire:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Mettre en cache Godot et ses modèles d'export
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-web
+
+      - name: Installer Godot ${{ env.GODOT_VERSION }}
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          mkdir -p ~/godot
+          curl -sSfL -o /tmp/godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d ~/godot
+          curl -sSfL -o /tmp/templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          dest=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p "$dest"
+          unzip -q -j /tmp/templates.tpz 'templates/web*' 'templates/version.txt' -d "$dest"
+
+      - name: Écrire la configuration du serveur
+        run: |
+          printf '[supabase]\nurl="%s"\nanon_key="%s"\n' "$SUPABASE_URL" "$SUPABASE_PUBLISHABLE_KEY" > client/config.cfg
+
+      - name: Exporter la version web
+        run: |
+          godot=~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64
+          mkdir -p build/web
+          $godot --headless --path client --import
+          $godot --headless --path client --export-release Web ../build/web/index.html
+          test -f build/web/index.wasm && test -f build/web/index.pck
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  publier:
+    needs: construire
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploiement.outputs.page_url }}
+    steps:
+      - id: deploiement
+        uses: actions/deploy-pages@v4
