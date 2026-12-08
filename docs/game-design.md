@@ -36,14 +36,15 @@ jour 30 sont rapatriés avec leur part de la ressource rare.
 | Soigner | 1 PA | Camp |
 | Monter la garde | 2 PA | Camp |
 | Ouvrir / fermer la porte | 0 | Camp |
+| Corvée d'eau | 1 PA | Camp (6 par jour pour tout le camp, 12 avec le puits) |
 
 ### Règles appliquées par le serveur (migration `20261205160000_actions_journee.sql`)
 Fonctions appelables par le joueur connecté : `action_rejoindre`, `action_deplacer`, `action_fouiller`,
 `action_recolter`, `action_deposer`, `action_prendre`, `action_manger`, `action_boire`, `action_porte`.
 - Carte de -4 à +4 autour du camp (0, 0) ; déplacement d'une case, sans diagonale.
-- Fouille : hors du camp, 3 fois par case, 80 % de chances de trouver un objet tiré du butin de la zone
+- Fouille : hors du camp, 5 fois par case (+1 rendue chaque nuit, voir Cohésion), 80 % de chances de trouver un objet tiré du butin de la zone
   (mine : pierre, fer, eau, vivres ; forêt : bois, vivres, eau, tissu).
-- Gisement en (3, -2) par défaut : 1 ressource rare (forêt : bois de cœur ; mine : minerai rare) pour 2 PA.
+- Gisement en (2, -1) par défaut (à portée d'un éclaireur ; (3, -2) avant la migration cohésion) : 1 ressource rare (forêt : bois de cœur ; mine : minerai rare) pour 2 PA.
 - Sac de 5 objets. Retrait de la réserve limité à 2 objets par jour et par joueur.
 - Manger consomme 1 vivres, boire 1 eau, du sac.
 - Dépôt, retrait et porte : au camp seulement, et inscrits au journal.
@@ -92,9 +93,34 @@ Au camp, 2 PA, une fois par nuit. La défense des gardes vivants s'ajoute à cel
 ## Fureur des morts (migration `20261205180000_fureur_des_morts.sql`)
 Chaque joueur mort depuis le début de l'expédition (soif, dehors, attaque) ajoute +25 % à la force de
 base de toutes les attaques suivantes : 1 mort = ×1,25, 2 morts = ×1,5, 4 morts = ×2.
-Les morts de la nuit (soif, dehors) comptent déjà pour l'attaque de cette même nuit.
-Les joueurs renvoyés pour inactivité ne comptent pas. La tour de guet annonce la force réelle.
-Réglage : `death_attack_bonus` dans la table `balance`.
+Depuis la migration `20261208150000_cohesion.sql` : seuls les morts des nuits précédentes comptent
+(les morts de soif d'une nuit ne gonflent plus l'attaque de cette même nuit), et le bonus est plafonné
+à +100 % (`death_attack_bonus_max`). Les joueurs renvoyés pour inactivité ne comptent pas.
+La tour de guet annonce la force réelle. Réglage : `death_attack_bonus` dans la table `balance`.
+
+## Cohésion du camp (migration `20261208150000_cohesion.sql`, demandée par Rose le 2026-12-08)
+Un camp organisé doit tenir longtemps ; un camp où chacun joue pour soi doit tomber vite.
+Validé par simulation (`server/sim`, `--jeu tous`).
+- **Cohésion d'une journée** (0 à 100 %) = 60 % × participation + 40 % × rôles tenus.
+  Participation : part des joueurs présents (inactifs et morts de la journée compris) qui ont donné au camp
+  ce jour-là : dépôt, chantier, garde, fabrication ou corvée d'eau. Rôles tenus : nombre de rôles différents
+  parmi eux, sur 5 (ou sur le nombre de joueurs s'ils sont moins de 5). Prendre dans la réserve ne compte pas.
+- **Effet** : l'attaque de la nuit est multipliée par 1,5 à 0 % de cohésion et par 0,7 à 100 %
+  (`cohesion_attack_max`, `cohesion_attack_min`). Le rapport de nuit donne la cohésion ;
+  `cohesion_du_jour` la montre pendant la journée.
+- **Corvée d'eau** (`action_puiser`, 1 PA, au camp) : 2 eaux à la réserve, 3 pour un intendant.
+  6 corvées par jour pour tout le camp, 12 avec le puits. C'est la source principale d'eau : sans elle,
+  15 joueurs meurent de soif avant la nuit 4.
+- **Provisions de départ** : 2 eaux et 2 vivres par joueur, en plus de ce que donnent la guilde ou le seed.
+- **Rôles indispensables** : seul un bâtisseur lance un chantier (les autres aident ensuite) ;
+  l'intendant rapporte plus d'eau ; seul l'éclaireur atteint le gisement dans la journée.
+- **Zones** : la forêt trouve aussi de la pierre, la mine du bois. Nouvelles défenses à l'établi :
+  pieux affûtés (1 planche, 1 résine : +4), éboulis piégé (2 pierres : +3).
+- **Carte** : 5 fouilles par case au lieu de 3, et chaque case regagne 1 fouille par nuit.
+- **Attaque** : accélération réduite (`wave_per_day_squared` 0,5 → 0,3) : 378 la nuit 30 au lieu de 547.
+- **Robustesse** : une action verrouille l'expédition avant le joueur (plus d'interblocage avec la nuit),
+  une expédition en erreur ne bloque plus la nuit des autres, deux lancements simultanés d'un même chantier
+  ne renvoient plus d'erreur technique.
 
 ## Nuit, compléments
 - Avant tout : un joueur sans aucune action depuis 2 jours est renvoyé, sans récompense.

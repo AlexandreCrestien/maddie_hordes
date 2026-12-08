@@ -17,7 +17,7 @@ pour voir comment une partie se déroule et repérer les problèmes d'équilibra
 cd server/sim
 npm install
 ./preparer_base.sh            # Postgres local nu : imitation minimale de Supabase + migrations
-node simulation.mjs --zone les-deux --parties 3 --jour-ms 3000
+node simulation.mjs --zone les-deux --jeu tous --parties 2 --jour-ms 6000
 ```
 
 Avec le Supabase local (Docker) à la place de `preparer_base.sh` :
@@ -39,6 +39,7 @@ morts et cause, réserve à minuit, fouilles restantes), chantiers, fouilles, et
 | `--jour-ms N` | 2000 | Durée réelle d'une journée de jeu |
 | `--afk N` | 1 | Bots qui ne jouent jamais (renvoyés pour inactivité) |
 | `--erreur P` | 0.02 | Risque, pour les bots « étourdis », d'oublier de rentrer au camp |
+| `--jeu soude\|desuni\|mixte\|tous` | `soude` | Équipe organisée, chacun pour soi (rôles au hasard, garde ses vivres, ne construit pas), moitié-moitié, ou les trois |
 | `--retraite` | non | Les bots votent la retraite quand l'attaque tuerait 40 % des vivants |
 | `--depart eau=30,vivres=30` | 6 bois, 6 eau, 6 vivres | Réserve du camp au départ |
 | `--equilibrage cle=valeur,...` | aucun | Valeurs de la table `balance` à tester ; remises comme avant à la fin |

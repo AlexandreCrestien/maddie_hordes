@@ -11,6 +11,7 @@
 //   node simulation.mjs --zone foret --parties 3 --jour-ms 2000
 // Options : --zone foret|mine|les-deux  --joueurs 15  --jours 30  --jour-ms 2000  --parties 1
 //           --afk 1 (joueurs qui ne jouent jamais)  --erreur 0.02 (risque d'oublier de rentrer)
+//           --jeu soude|desuni|mixte|tous (équipe organisée, chacun pour soi, moitié-moitié, ou les trois)
 //           --retraite (les bots votent la retraite quand l'attaque devient intenable)
 //           --equilibrage thirst_death_days=3,tile_searches=5 (valeurs de la table balance, base locale)
 //           --depart eau=15,vivres=15 (réserve du camp au départ ; défaut : 6 bois, 6 eau, 6 vivres)
@@ -33,7 +34,7 @@ function parsePairs(txt) {
 function parseArgs(argv) {
   const o = {
     zone: 'foret', joueurs: 15, jours: 30, jourMs: 2000, parties: 1, afk: 1, erreur: 0.02,
-    retraite: false, sortie: 'rapports', equilibrage: {}, depart: { bois: 6, eau: 6, vivres: 6 },
+    retraite: false, jeu: 'soude', sortie: 'rapports', equilibrage: {}, depart: { bois: 6, eau: 6, vivres: 6 },
     db: process.env.SIM_DB || 'postgresql://postgres:postgres@localhost:5432/maddie_sim',
   };
   for (let i = 2; i < argv.length; i++) {
@@ -48,6 +49,7 @@ function parseArgs(argv) {
       case '--afk': o.afk = Number(next()); break;
       case '--erreur': o.erreur = Number(next()); break;
       case '--retraite': o.retraite = true; break;
+      case '--jeu': o.jeu = next(); break;
       case '--sortie': o.sortie = next(); break;
       case '--db': o.db = next(); break;
       case '--equilibrage': Object.assign(o.equilibrage, parsePairs(next())); break;
@@ -58,6 +60,7 @@ function parseArgs(argv) {
   if (!/@(localhost|127\.0\.0\.1)[:/]/.test(o.db)) {
     throw new Error(`Refusé : ${o.db} n'est pas une base locale. La simulation ne touche jamais la base en ligne.`);
   }
+  if (!['soude', 'desuni', 'mixte', 'tous'].includes(o.jeu)) throw new Error('--jeu : soude, desuni, mixte ou tous');
   if (o.joueurs < 1 || o.joueurs > 20) throw new Error('--joueurs : de 1 à 20');
   if (o.jours < 1 || o.jours > 30) throw new Error('--jours : de 1 à 30');
   return o;
@@ -97,6 +100,7 @@ const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = rand
 
 // ---------------------------------------------------------------- stratégie
 
+const ROLES = ['eclaireur', 'batisseur', 'artisan', 'garde', 'intendant'];
 const ROLE_ORDER = ['garde', 'batisseur', 'eclaireur', 'intendant', 'artisan', 'garde', 'batisseur', 'eclaireur',
   'intendant', 'garde', 'eclaireur', 'batisseur', 'artisan', 'garde', 'eclaireur', 'intendant', 'batisseur',
   'garde', 'eclaireur', 'artisan'];
@@ -108,7 +112,6 @@ const CHANTIERS = ['pieux', 'palissade', 'puits', 'cuisine', 'etabli', 'fosse', 
   'four', 'mur_de_briques', 'tonneau_de_pluie', 'tour_de_guet', 'apothicairerie', 'fumoir', 'dortoir'];
 
 const RAYON = 4;
-const FOUILLES_PAR_CASE = 3;
 const BOISSONS = ['tisane', 'bouillon', 'eau'];
 const REPAS = ['tourte', 'plat_mijote', 'ration', 'pain', 'vivres'];
 const REPAS_ACTION = { ration: 'action_manger', vivres: 'action_manger', eau: 'action_boire' };
@@ -201,7 +204,22 @@ class Bot {
   async deposerTout() {
     const s = await this.state();
     for (const [res, n] of Object.entries(s.bag)) {
-      if (n > 0) await this.rpc('action_deposer', res, n);
+      if (n <= 0) continue;
+      // Chacun pour soi : on garde à boire et à manger, et on ne dépose le reste qu'une fois sur quatre.
+      if (this.egoiste && (BOISSONS.includes(res) || REPAS.includes(res) || Math.random() > 0.25)) continue;
+      await this.rpc('action_deposer', res, n);
+    }
+  }
+
+  get egoiste() { return this.profil === 'egoiste'; }
+
+  // Corvées d'eau à la source tant que la réserve n'a pas de quoi faire boire tout le monde demain.
+  async puiser(maxPa) {
+    for (let n = 0; n < maxPa; n++) {
+      const s = await this.state();
+      if (s.me.action_points < 1) break;
+      if (qty(s.stock, 'eau') >= Number(s.alive) + 4) break;
+      if (!(await this.rpc('action_puiser')).ok) break;
     }
   }
 
@@ -211,6 +229,7 @@ class Bot {
       const b = s.built[code];
       if (b && b.built) continue;
       if (b) return code; // déjà lancé : il reste de l'avancement
+      if (this.role !== 'batisseur' && this.game.balance.launch_requires_builder) continue;
       if (t.requires && !(s.built[t.requires] && s.built[t.requires].built)) continue;
       if (Object.entries(t.cost).every(([r, n]) => qty(s.stock, r) >= n)) return code;
     }
@@ -247,6 +266,8 @@ class Bot {
         ['chausse_trapes', built('forge') && qty(st, 'lingot') >= 1 && qty(st, 'bois') >= 1],
         ['piege', built('etabli') && qty(st, 'fer') >= 1 && qty(st, 'planche') >= 1
           && ((built('herse') && built('mur_de_pierre')) || qty(st, 'fer') >= 4)],
+        ['pieux_affutes', built('etabli') && qty(st, 'planche') >= 3 && qty(st, 'resine') >= 1],
+        ['eboulis', built('etabli') && qty(st, 'pierre') >= (built('puits') && built('cuisine') ? 2 : 5)],
         ['pot_de_poix', built('four') && qty(st, 'resine') >= 2 && qty(st, 'charbon') >= 1],
       ].find(([, ok]) => ok);
       if (!choix) break;
@@ -308,7 +329,7 @@ class Bot {
         for (let y = -RAYON; y <= RAYON; y++) {
           if (x === 0 && y === 0) continue;
           const key = `${x},${y}`;
-          const left = (s.tiles[key] ?? FOUILLES_PAR_CASE) - (this.game.reserve.get(key) || 0);
+          const left = (s.tiles[key] ?? this.game.balance.tile_searches) - (this.game.reserve.get(key) || 0);
           if (left <= 0) continue;
           const aller = dist(x - s.me.pos_x, y - s.me.pos_y);
           const coutMarche = this.coutTrajet(aller + dist(x, y), gratuits);
@@ -367,6 +388,7 @@ class Bot {
     if (!this.playing) return;
     const s = await this.state();
     if (!s.me.alive) return;
+    if (this.egoiste) { if (s.me.action_points >= 3) await this.sortir(); return; }
     switch (this.role) {
       case 'batisseur':
         await this.construire(99);
@@ -375,6 +397,7 @@ class Bot {
         await this.fabriquer();
         break;
       case 'intendant':
+        await this.puiser(3);
         await this.cuisiner(3);
         break;
       case 'garde':
@@ -393,6 +416,8 @@ class Bot {
     const s = await this.state();
     if (!s.me.alive || s.me.pos_x !== 0 || s.me.pos_y !== 0) return;
     await this.nourrir();
+    if (this.egoiste) return;
+    await this.puiser(2);
     if (this.role === 'artisan') await this.fabriquer();
     if (this.role === 'intendant') await this.cuisiner(1);
     await this.construire(99);
@@ -418,9 +443,10 @@ class Bot {
 // ---------------------------------------------------------------- une partie
 
 class Game {
-  constructor(index, zone) {
+  constructor(index, zone, jeu) {
     this.index = index;
     this.zone = zone;
+    this.jeu = jeu;
     this.events = [];
     this.days = new Map();
     this.reserve = new Map();
@@ -455,8 +481,11 @@ class Game {
       const [{ uid }] = await admin('insert into auth.users (id) values (gen_random_uuid()) returning id as uid');
       const pseudo = `${NAMES[i]}_${tag}`;
       await admin('insert into public.profiles (id, pseudo) values ($1, $2)', [uid, pseudo]);
-      const profil = i >= OPTS.joueurs - OPTS.afk ? 'afk' : (i % 5 === 2 ? 'etourdi' : 'normal');
-      const bot = new Bot(this, uid, NAMES[i], ROLE_ORDER[i], profil);
+      let profil = i >= OPTS.joueurs - OPTS.afk ? 'afk' : (i % 5 === 2 ? 'etourdi' : 'normal');
+      if (profil !== 'afk' && (this.jeu === 'desuni' || (this.jeu === 'mixte' && i % 2 === 1))) profil = 'egoiste';
+      // Désunie, l'équipe ne se répartit pas les rôles : chacun prend celui qu'il veut.
+      const role = this.jeu === 'desuni' ? ROLES[rand(ROLES.length)] : ROLE_ORDER[i];
+      const bot = new Bot(this, uid, NAMES[i], role, profil);
       const r = await asPlayer(uid, 'select public.action_rejoindre($1, $2)', [id, bot.role]).then(() => true, (e) => e.message);
       if (r !== true) throw new Error(`${bot.pseudo} ne peut pas rejoindre : ${r}`);
       this.bots.push(bot);
@@ -474,7 +503,7 @@ class Game {
         'alive', (select count(*) from public.expedition_members where expedition_id = $1 and alive),
         'guards', (select count(*) from public.expedition_members where expedition_id = $1 and alive and on_guard),
         'dehors', (select coalesce(json_agg(player_id), '[]') from public.expedition_members where expedition_id = $1 and alive and (pos_x, pos_y) <> (0, 0)),
-        'fouilles_restantes', 80 * 3 - (select coalesce(sum(3 - searches_left), 0) from public.tiles where expedition_id = $1)
+        'fouilles_restantes', 80 * public.balance_value('tile_searches')::int - (select coalesce(sum(public.balance_value('tile_searches')::int - searches_left), 0) from public.tiles where expedition_id = $1)
       ) as s`, [this.expId]);
     return row.s;
   }
@@ -510,7 +539,7 @@ class Game {
       const ms = Date.now() - t0;
       if (ms > OPTS.jourMs * 0.8) this.stats.retards.push({ day, ms });
       this.days.set(day, { matin, veille, ms });
-      process.stdout.write(`  [${this.zone} #${this.index}] jour ${day} : ${veille.alive} vivants, défense ${veille.exp.defense}, joué en ${ms} ms\n`);
+      process.stdout.write(`  [${this.zone} ${this.jeu} #${this.index}] jour ${day} : ${veille.alive} vivants, défense ${veille.exp.defense}, joué en ${ms} ms\n`);
       const e = await this.waitDayChange(day);
       if (e.status !== 'en_cours') break;
       day = e.day;
@@ -530,6 +559,7 @@ function nomDe(game, pid) {
   return m ? m.pseudo.replace(/_[0-9a-f]{4}$/, '') : '?';
 }
 
+const JEU_NOM = { soude: 'soudée', mixte: 'à moitié soudée', desuni: 'désunie' };
 const RES_COLS = ['eau', 'vivres', 'ration', 'bois', 'planche', 'pierre', 'fer'];
 const fmtStock = (st) => RES_COLS.map((r) => `${r} ${qty(st, r)}`).join(', ');
 
@@ -542,7 +572,11 @@ function gameSummary(g) {
   const firstDeath = morts.length ? morts[0].day : null;
   const exhaustedDay = [...g.days.entries()].find(([, d]) => d.veille.fouilles_restantes === 0)?.[0] ?? null;
   return {
-    zone: g.zone, index: g.index,
+    zone: g.zone, index: g.index, jeu: g.jeu,
+    cohesion: (() => {
+      const c = g.journal.filter((j) => j.kind === 'attaque' && j.details.cohesion).map((j) => Number(j.details.cohesion.score));
+      return c.length ? Math.round((c.reduce((a, b) => a + b, 0) / c.length) * 100) : null;
+    })(),
     fin: fin ? fin.details.raison : 'inconnue', jour: fin ? fin.day : null,
     survivants: g.members.filter((m) => m.alive).length, joueurs: g.members.length,
     causes, renvois: renvois.length, firstDeath, exhaustedDay,
@@ -554,7 +588,7 @@ function gameSummary(g) {
 function gameReport(g) {
   const sum = gameSummary(g);
   const L = [];
-  L.push(`## Partie ${g.index} : ${g.zone === 'foret' ? 'Forêt ancienne' : 'Mine abandonnée'}`);
+  L.push(`## Partie ${g.index} : ${g.zone === 'foret' ? 'Forêt ancienne' : 'Mine abandonnée'}, équipe ${JEU_NOM[g.jeu]}`);
   L.push('');
   L.push(`**Résultat** : ${sum.fin === 'aneantie' ? 'expédition anéantie' : sum.fin === 'retraite' ? 'retraite votée' : 'rapatriement'} `
     + `la nuit ${sum.jour}, ${sum.survivants} survivant(s) sur ${sum.joueurs}. `
@@ -575,14 +609,15 @@ function gameReport(g) {
   L.push('');
   L.push('### Chronologie');
   L.push('');
-  L.push('| Nuit | Attaque | Défense | Gardes | Morts de la nuit | Vivants | Réserve à minuit | Fouilles restantes |');
-  L.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
+  L.push('| Nuit | Attaque | Cohésion | Défense | Gardes | Morts de la nuit | Vivants | Réserve à minuit | Fouilles restantes |');
+  L.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- |');
   for (const [day, d] of g.days) {
     const att = g.journal.find((j) => j.kind === 'attaque' && j.day === day);
     const morts = g.journal.filter((j) => (j.kind === 'mort' || j.kind === 'renvoi') && j.day === day)
       .map((j) => `${nomDe(g, j.player_id)} (${j.kind === 'renvoi' ? 'renvoi' : j.details.cause})`).join(', ');
     const ret = g.journal.find((j) => j.kind === 'fin' && j.day === day && j.details.raison === 'retraite');
-    L.push(`| ${day} | ${att ? att.details.attaque : ret ? 'retraite' : '-'} | ${att ? att.details.defense + (att.details.porte_ouverte ? ' (porte ouverte)' : '') : '-'} `
+    const coh = att && att.details.cohesion ? `${Math.round(att.details.cohesion.score * 100)} %` : '-';
+    L.push(`| ${day} | ${att ? att.details.attaque : ret ? 'retraite' : '-'} | ${coh} | ${att ? att.details.defense + (att.details.porte_ouverte ? ' (porte ouverte)' : '') : '-'} `
       + `| ${d.veille.guards} | ${morts || '-'} | ${att ? att.details.survivants : d.veille.alive} | ${fmtStock(d.veille.stock)} | ${d.veille.fouilles_restantes} |`);
   }
   L.push('');
@@ -613,9 +648,14 @@ function gameReport(g) {
 
 // ---------------------------------------------------------------- lancement
 
+const cronErrors = [];
 async function cron(stop) {
   while (!stop.done) {
-    await admin('select public.resolve_due_nights()');
+    try {
+      await admin('select public.resolve_due_nights()');
+    } catch (e) {
+      cronErrors.push(e.message);
+    }
     await sleep(50);
   }
 }
@@ -640,7 +680,8 @@ async function main() {
 async function runAll(zones) {
   const games = [];
   let idx = 1;
-  for (const z of zones) for (let i = 0; i < OPTS.parties; i++) games.push(new Game(idx++, z));
+  const jeux = OPTS.jeu === 'tous' ? ['soude', 'mixte', 'desuni'] : [OPTS.jeu];
+  for (const j of jeux) for (const z of zones) for (let i = 0; i < OPTS.parties; i++) games.push(new Game(idx++, z, j));
 
   console.log(`Simulation : ${games.length} partie(s), ${OPTS.joueurs} bots chacune, ${OPTS.jours} jours de ${OPTS.jourMs} ms.`);
   for (const g of games) await g.setup();
@@ -662,13 +703,14 @@ async function runAll(zones) {
     + `Réserve de départ : ${Object.entries(OPTS.depart).map(([k, v]) => `${v} ${k}`).join(', ')}. `
     + `Équilibrage modifié : ${Object.entries(OPTS.equilibrage).map(([k, v]) => `${k} = ${v}`).join(', ') || 'aucun (valeurs des migrations)'}.`);
   L.push('');
-  L.push('| Partie | Zone | Fin | Nuit | Survivants | Morts par cause | Premier mort | Carte épuisée | Défense max | Rare récoltée |');
-  L.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+  L.push('| Partie | Zone | Équipe | Cohésion moyenne | Fin | Nuit | Survivants | Morts par cause | Premier mort | Carte épuisée | Défense max | Rare récoltée |');
+  L.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
   for (const s of sums) {
-    L.push(`| ${s.index} | ${s.zone} | ${s.fin} | ${s.jour} | ${s.survivants}/${s.joueurs} | ${Object.entries(s.causes).map(([c, n]) => `${c} ${n}`).join(', ') || '-'} `
+    L.push(`| ${s.index} | ${s.zone} | ${JEU_NOM[s.jeu]} | ${s.cohesion === null ? '-' : s.cohesion + ' %'} | ${s.fin} | ${s.jour} | ${s.survivants}/${s.joueurs} | ${Object.entries(s.causes).map(([c, n]) => `${c} ${n}`).join(', ') || '-'} `
       + `| ${s.firstDeath ?? '-'} | ${s.exhaustedDay ? 'jour ' + s.exhaustedDay : 'non'} | ${s.defenseMax} | ${s.rare} |`);
   }
   L.push('');
+  if (cronErrors.length) L.push(`Erreurs de la résolution de minuit : ${cronErrors.length} (${[...new Set(cronErrors)].join(' ; ')}).`, '');
   for (const g of games) L.push(gameReport(g), '');
 
   fs.mkdirSync(OPTS.sortie, { recursive: true });
@@ -679,7 +721,7 @@ async function runAll(zones) {
     resume: gameSummary(g), stats: g.stats, jours: Object.fromEntries(g.days), journal: g.journal, membres: g.members,
   })), null, 1));
   console.log(`\nRapport : ${file}`);
-  for (const s of sums) console.log(`  partie ${s.index} (${s.zone}) : ${s.fin} nuit ${s.jour}, ${s.survivants}/${s.joueurs} survivants`);
+  for (const s of sums) console.log(`  partie ${s.index} (${s.zone}, ${s.jeu}, cohésion ${s.cohesion} %) : ${s.fin} nuit ${s.jour}, ${s.survivants}/${s.joueurs} survivants`);
 }
 
 main().then(() => pool.end(), async (e) => { console.error(e); await pool.end(); process.exit(1); });

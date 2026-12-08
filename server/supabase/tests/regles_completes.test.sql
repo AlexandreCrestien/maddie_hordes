@@ -4,6 +4,13 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
+-- Valeurs d'avant la migration cohésion : ce fichier teste ses règles seules
+-- (la cohésion, les provisions par joueur et le reste ont leurs tests dans cohesion.test.sql).
+update balance set value = 1 where key in ('cohesion_attack_min', 'cohesion_attack_max');
+update balance set value = 0 where key in ('start_water_per_player', 'start_food_per_player', 'launch_requires_builder');
+update balance set value = 0.5 where key = 'wave_per_day_squared';
+update balance set value = 3 where key = 'tile_searches';
+
 select * from no_plan();
 
 create function pg_temp.en_tant_que(p_id text) returns void language sql as $$

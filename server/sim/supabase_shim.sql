@@ -13,8 +13,8 @@ returns uuid
 language sql
 stable
 as $$
-  select nullif(coalesce(current_setting('request.jwt.claim.sub', true),
-                         current_setting('request.jwt.claims', true)::jsonb ->> 'sub'), '')::uuid;
+  select nullif(coalesce(nullif(current_setting('request.jwt.claim.sub', true), ''),
+                         nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub'), '')::uuid;
 $$;
 do $$
 begin
