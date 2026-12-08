@@ -27,7 +27,28 @@ func _ready() -> void:
 	if saved.load(SERVER_PATH) == OK:
 		url = saved.get_value("supabase", "url", url)
 		anon_key = saved.get_value("supabase", "anon_key", anon_key)
+	_apply_web_overrides()
 	_load_session()
+
+
+## Version web : l'adresse de la page peut imposer un serveur, sans rien enregistrer,
+## par exemple `index.html?supabase_url=http://127.0.0.1:54321&supabase_key=...`
+## (utile pour les scripts de test qui visent une base locale).
+func _apply_web_overrides() -> void:
+	if not OS.has_feature("web"):
+		return
+	var params: Variant = JavaScriptBridge.eval(
+		"(() => { const p = new URLSearchParams(window.location.search);"
+		+ " return JSON.stringify({url: p.get('supabase_url') || '', key: p.get('supabase_key') || ''}); })()")
+	var parsed: Variant = JSON.parse_string(params) if params is String else null
+	if not parsed is Dictionary:
+		return
+	var page_url: String = parsed.get("url", "")
+	var page_key: String = parsed.get("key", "")
+	if page_url != "":
+		url = page_url.strip_edges().trim_suffix("/")
+	if page_key != "":
+		anon_key = page_key.strip_edges()
 
 
 func has_server() -> bool:

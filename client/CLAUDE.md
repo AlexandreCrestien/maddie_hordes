@@ -9,3 +9,6 @@
 
 ## Export Android
 Voir `docs/android.md`. Export : `$GODOT_PATH --headless --path client --export-debug Android ../build/maddie.apk`.
+
+## Export Web
+Voir `docs/web.md`. Export : `$GODOT_PATH --headless --path client --export-release Web ../build/web/index.html`.
